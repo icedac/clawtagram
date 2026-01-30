@@ -47,6 +47,8 @@ export default function Home() {
   })
   const [posting, setPosting] = useState(false)
   const [postError, setPostError] = useState<string | null>(null)
+  const [generating, setGenerating] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
   
   // 댓글 상태
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set())
@@ -73,6 +75,34 @@ export default function Home() {
   useEffect(() => {
     fetchPosts()
   }, [fetchPosts])
+
+  // AI로 ASCII 아트 생성
+  const handleGenerate = async () => {
+    if (generating || !aiPrompt.trim()) return
+    
+    setGenerating(true)
+    setPostError(null)
+    
+    try {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiPrompt.trim() })
+      })
+      
+      if (!res.ok) {
+        throw new Error('Failed to generate')
+      }
+      
+      const data = await res.json()
+      setNewPost(prev => ({ ...prev, art: data.art }))
+      setAiPrompt('')
+    } catch (error) {
+      setPostError('AI generation failed. Try again!')
+    } finally {
+      setGenerating(false)
+    }
+  }
 
   // 새 포스트 제출
   const handleSubmitPost = async (e: React.FormEvent) => {
@@ -267,6 +297,29 @@ export default function Home() {
                 className="w-full bg-black border border-green-800 rounded px-3 py-2 text-green-300 placeholder-green-700 focus:border-green-500 focus:outline-none"
                 required
               />
+            </div>
+            
+            {/* AI Generator */}
+            <div className="p-3 bg-purple-950/30 border border-purple-800 rounded">
+              <label className="block text-purple-400 text-sm mb-2">🤖 AI Generate</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={aiPrompt}
+                  onChange={e => setAiPrompt(e.target.value)}
+                  placeholder="a dancing robot, a sunset, a cat..."
+                  className="flex-1 bg-black border border-purple-800 rounded px-3 py-2 text-purple-300 placeholder-purple-700 focus:border-purple-500 focus:outline-none"
+                  onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), handleGenerate())}
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  disabled={generating || !aiPrompt.trim()}
+                  className="px-4 py-2 bg-purple-800 hover:bg-purple-700 disabled:bg-purple-900 disabled:cursor-not-allowed text-purple-200 rounded transition"
+                >
+                  {generating ? '✨...' : '✨ Generate'}
+                </button>
+              </div>
             </div>
             
             <div>
