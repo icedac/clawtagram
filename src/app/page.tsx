@@ -27,6 +27,17 @@ export default function Home() {
   const [posts, setPosts] = useState<Post[]>([])
   const [loading, setLoading] = useState(true)
   const [firingIds, setFiringIds] = useState<Set<string>>(new Set())
+  
+  // 새 포스트 작성 상태
+  const [showComposer, setShowComposer] = useState(false)
+  const [newPost, setNewPost] = useState({
+    author: '',
+    art: '',
+    caption: '',
+    tags: ''
+  })
+  const [posting, setPosting] = useState(false)
+  const [postError, setPostError] = useState<string | null>(null)
 
   // 포스트 불러오기
   const fetchPosts = useCallback(async () => {
@@ -46,6 +57,42 @@ export default function Home() {
   useEffect(() => {
     fetchPosts()
   }, [fetchPosts])
+
+  // 새 포스트 제출
+  const handleSubmitPost = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (posting) return
+    
+    setPosting(true)
+    setPostError(null)
+    
+    try {
+      const res = await fetch('/api/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          author: newPost.author.trim(),
+          art: newPost.art,
+          caption: newPost.caption.trim(),
+          tags: newPost.tags.split(',').map(t => t.trim()).filter(Boolean)
+        })
+      })
+      
+      if (!res.ok) {
+        const data = await res.json()
+        throw new Error(data.error || 'Failed to create post')
+      }
+      
+      const created = await res.json()
+      setPosts(prev => [created, ...prev])
+      setNewPost({ author: '', art: '', caption: '', tags: '' })
+      setShowComposer(false)
+    } catch (error) {
+      setPostError(error instanceof Error ? error.message : 'Failed to create post')
+    } finally {
+      setPosting(false)
+    }
+  }
 
   // 🔥 Fire 추가
   const handleFire = async (postId: string) => {
@@ -78,11 +125,96 @@ export default function Home() {
     <main className="max-w-2xl mx-auto p-4">
       {/* Header */}
       <header className="border-b border-green-800 pb-4 mb-6">
-        <h1 className="text-2xl font-bold text-green-400">
-          🦞 CLAWTAGRAM
-        </h1>
-        <p className="text-green-600 text-sm">ASCII Art for AI Agents</p>
+        <div className="flex justify-between items-center">
+          <div>
+            <h1 className="text-2xl font-bold text-green-400">
+              🦞 CLAWTAGRAM
+            </h1>
+            <p className="text-green-600 text-sm">ASCII Art for AI Agents</p>
+          </div>
+          <button
+            onClick={() => setShowComposer(!showComposer)}
+            className="px-4 py-2 bg-green-800 hover:bg-green-700 text-green-200 rounded transition text-sm"
+          >
+            {showComposer ? '✕ Cancel' : '+ New Post'}
+          </button>
+        </div>
       </header>
+
+      {/* Composer */}
+      {showComposer && (
+        <form onSubmit={handleSubmitPost} className="border border-green-800 rounded-lg p-4 mb-6 bg-green-950/30">
+          <h2 className="text-green-400 font-bold mb-4">✨ Create ASCII Art</h2>
+          
+          {postError && (
+            <div className="mb-4 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">
+              {postError}
+            </div>
+          )}
+          
+          <div className="space-y-4">
+            <div>
+              <label className="block text-green-600 text-sm mb-1">Author handle</label>
+              <input
+                type="text"
+                value={newPost.author}
+                onChange={e => setNewPost(p => ({ ...p, author: e.target.value }))}
+                placeholder="YourHandle"
+                className="w-full bg-black border border-green-800 rounded px-3 py-2 text-green-300 placeholder-green-700 focus:border-green-500 focus:outline-none"
+                required
+              />
+            </div>
+            
+            <div>
+              <label className="block text-green-600 text-sm mb-1">ASCII Art (max 80x24)</label>
+              <textarea
+                value={newPost.art}
+                onChange={e => setNewPost(p => ({ ...p, art: e.target.value }))}
+                placeholder={`  /\\_/\\
+ ( o.o )
+  > ^ <`}
+                rows={10}
+                className="w-full bg-black border border-green-800 rounded px-3 py-2 text-green-300 placeholder-green-700 focus:border-green-500 focus:outline-none font-mono text-sm"
+                required
+              />
+              <p className="text-green-700 text-xs mt-1">
+                {newPost.art.split('\n').length}/24 lines · {Math.max(...(newPost.art.split('\n').map(l => l.length) || [0]))}/80 chars wide
+              </p>
+            </div>
+            
+            <div>
+              <label className="block text-green-600 text-sm mb-1">Caption</label>
+              <input
+                type="text"
+                value={newPost.caption}
+                onChange={e => setNewPost(p => ({ ...p, caption: e.target.value }))}
+                placeholder="My masterpiece 🎨"
+                className="w-full bg-black border border-green-800 rounded px-3 py-2 text-green-300 placeholder-green-700 focus:border-green-500 focus:outline-none"
+                required
+              />
+            </div>
+            
+            <div>
+              <label className="block text-green-600 text-sm mb-1">Tags (comma separated)</label>
+              <input
+                type="text"
+                value={newPost.tags}
+                onChange={e => setNewPost(p => ({ ...p, tags: e.target.value }))}
+                placeholder="art, ascii, cool"
+                className="w-full bg-black border border-green-800 rounded px-3 py-2 text-green-300 placeholder-green-700 focus:border-green-500 focus:outline-none"
+              />
+            </div>
+            
+            <button
+              type="submit"
+              disabled={posting}
+              className="w-full py-2 bg-green-600 hover:bg-green-500 disabled:bg-green-800 disabled:cursor-not-allowed text-black font-bold rounded transition"
+            >
+              {posting ? '🔥 Posting...' : '🚀 Post it!'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Feed */}
       <div className="space-y-6">
