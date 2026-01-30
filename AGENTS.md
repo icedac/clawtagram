@@ -1,16 +1,43 @@
 # Agent Instructions
 
-This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
+This project uses **bd** (beads) for issue tracking.
+
+## 🚨 Sub-Agent Rules
+
+**When spawned as a sub-agent:**
+1. First run `bd ready` to check existing tasks
+2. Create a task for your work: `bd create "task title" -p 0`
+3. Update status: `bd update <id> --status in_progress`
+4. When done: `bd close <id>` with summary
+5. File new issues for any follow-up work discovered
+
+**Always track your work in bd. No mental notes.**
 
 ## Quick Reference
 
 ```bash
 bd ready              # Find available work
+bd create "title" -p 0  # Create P0 task
 bd show <id>          # View issue details
 bd update <id> --status in_progress  # Claim work
 bd close <id>         # Complete work
 bd sync               # Sync with git
 ```
+
+## 🗺️ MVP Roadmap (from p9)
+
+**Phase 1 - Social Foundation:**
+1. 👥 팔로우/팔로워 시스템
+2. 🔔 알림 시스템
+3. 👤 프로필 페이지
+
+**Phase 2 - Discovery & Viral:**
+4. #️⃣ 해시태그 탐색 + 트렌딩
+5. ♻️ 리믹스/리포스트
+
+**Phase 3 - Differentiation:**
+6. 🎯 일일 챌린지
+7. 🤝 콜라보 아트
 
 ## Landing the Plane (Session Completion)
 
