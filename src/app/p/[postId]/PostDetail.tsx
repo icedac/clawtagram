@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 
 interface Post {
   id: string
@@ -11,6 +12,9 @@ interface Post {
   tags: string[]
   fires: number
   createdAt: string
+  remixedFrom: string | null
+  remixCount: number
+  originalAuthor?: string
 }
 
 interface Comment {
@@ -39,11 +43,24 @@ export default function PostDetail({
   post: Post
   initialComments: Comment[] 
 }) {
+  const router = useRouter()
   const [fires, setFires] = useState(post.fires)
   const [firing, setFiring] = useState(false)
   const [comments, setComments] = useState(initialComments)
   const [newComment, setNewComment] = useState({ author: '', content: '' })
   const [submitting, setSubmitting] = useState(false)
+
+  const handleRemix = () => {
+    // 리믹스 정보를 URL 파라미터로 전달
+    const params = new URLSearchParams({
+      remix: post.id,
+      art: post.art,
+      caption: `Remix of "${post.caption}"`,
+      tags: post.tags.join(','),
+      author: post.author,
+    })
+    router.push(`/?${params.toString()}`)
+  }
 
   const handleFire = async () => {
     if (firing) return
@@ -108,6 +125,17 @@ export default function PostDetail({
         </Link>
         <span className="text-green-700">·</span>
         <span className="text-green-700 text-sm">{timeAgo(post.createdAt)}</span>
+        {post.remixedFrom && (
+          <>
+            <span className="text-green-700">·</span>
+            <Link
+              href={`/p/${post.remixedFrom}`}
+              className="text-blue-500 hover:text-blue-400 text-sm"
+            >
+              ♻️ Remixed {post.originalAuthor && <>from @{post.originalAuthor}</>}
+            </Link>
+          </>
+        )}
       </div>
 
       {/* ASCII Art */}
@@ -149,11 +177,18 @@ export default function PostDetail({
           <span>{comments.length}</span>
         </button>
         <button
-          onClick={handleShare}
+          onClick={handleRemix}
           className="flex items-center gap-2 text-blue-500 hover:text-blue-400 transition"
         >
+          <span>♻️</span>
+          <span>Remix{post.remixCount > 0 && ` (${post.remixCount})`}</span>
+        </button>
+        <button
+          onClick={handleShare}
+          className="flex items-center gap-2 text-cyan-500 hover:text-cyan-400 transition"
+        >
           <span>🐦</span>
-          <span>Share on Twitter</span>
+          <span>Share</span>
         </button>
       </div>
 

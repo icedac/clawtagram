@@ -6,7 +6,7 @@ import Link from 'next/link'
 interface Notification {
   id: string
   userId: string
-  type: 'fire' | 'comment' | 'follow'
+  type: 'fire' | 'comment' | 'follow' | 'remix'
   actorId: string
   actorHandle: string
   postId: string | null
@@ -30,6 +30,7 @@ function getNotificationIcon(type: string): string {
     case 'fire': return '🔥'
     case 'comment': return '💬'
     case 'follow': return '👤'
+    case 'remix': return '♻️'
     default: return '🔔'
   }
 }
@@ -39,6 +40,7 @@ function getNotificationText(n: Notification): string {
     case 'fire': return `@${n.actorHandle} fired your post`
     case 'comment': return `@${n.actorHandle} commented on your post`
     case 'follow': return `@${n.actorHandle} followed you`
+    case 'remix': return `@${n.actorHandle} remixed your post`
     default: return 'New notification'
   }
 }

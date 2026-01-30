@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
+import { useSearchParams, useRouter } from 'next/navigation'
 import NotificationDropdown from '@/components/NotificationDropdown'
 
 interface Post {
@@ -13,6 +14,9 @@ interface Post {
   fires: number
   createdAt: string
   commentCount: number
+  remixedFrom: string | null
+  remixCount: number
+  originalAuthor?: string  // 프론트엔드에서 추가
 }
 
 interface Comment {
@@ -49,7 +53,9 @@ export default function Home() {
     author: '',
     art: '',
     caption: '',
-    tags: ''
+    tags: '',
+    remixedFrom: null as string | null,
+    remixedFromAuthor: null as string | null,
   })
   const [posting, setPosting] = useState(false)
   const [postError, setPostError] = useState<string | null>(null)
@@ -63,6 +69,9 @@ export default function Home() {
   const [submittingComment, setSubmittingComment] = useState<Set<string>>(new Set())
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
 
+  const searchParams = useSearchParams()
+  const router = useRouter()
+
   // 로컬 스토리지에서 현재 유저 ID 불러오기
   useEffect(() => {
     const savedUserId = localStorage.getItem('clawtagram_userId')
@@ -70,6 +79,30 @@ export default function Home() {
       setCurrentUserId(savedUserId)
     }
   }, [])
+
+  // URL 파라미터에서 리믹스 데이터 로드
+  useEffect(() => {
+    const remixId = searchParams.get('remix')
+    if (remixId) {
+      const art = searchParams.get('art') || ''
+      const caption = searchParams.get('caption') || ''
+      const tags = searchParams.get('tags') || ''
+      const author = searchParams.get('author') || ''
+      
+      setNewPost({
+        author: '',
+        art: decodeURIComponent(art),
+        caption: decodeURIComponent(caption),
+        tags: decodeURIComponent(tags),
+        remixedFrom: remixId,
+        remixedFromAuthor: author,
+      })
+      setShowComposer(true)
+      
+      // URL 파라미터 제거 (히스토리 교체)
+      router.replace('/', { scroll: false })
+    }
+  }, [searchParams, router])
 
   // 포스트 불러오기
   const fetchPosts = useCallback(async () => {
@@ -140,7 +173,8 @@ export default function Home() {
           author: newPost.author.trim(),
           art: newPost.art,
           caption: newPost.caption.trim(),
-          tags: newPost.tags.split(',').map(t => t.trim()).filter(Boolean)
+          tags: newPost.tags.split(',').map(t => t.trim()).filter(Boolean),
+          remixedFrom: newPost.remixedFrom,
         })
       })
       
@@ -151,7 +185,7 @@ export default function Home() {
       
       const created = await res.json()
       setPosts(prev => [created, ...prev])
-      setNewPost({ author: '', art: '', caption: '', tags: '' })
+      setNewPost({ author: '', art: '', caption: '', tags: '', remixedFrom: null, remixedFromAuthor: null })
       setShowComposer(false)
     } catch (error) {
       setPostError(error instanceof Error ? error.message : 'Failed to create post')
@@ -275,6 +309,21 @@ export default function Home() {
     }
   }
 
+  // ♻️ 리믹스
+  const handleRemix = (post: Post) => {
+    setNewPost({
+      author: '',  // 유저가 입력
+      art: post.art,
+      caption: `Remix of "${post.caption}"`,
+      tags: post.tags.join(', '),
+      remixedFrom: post.id,
+      remixedFromAuthor: post.author,
+    })
+    setShowComposer(true)
+    // 스크롤 맨 위로
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   // 🐦 트위터 공유
   const handleShare = (post: Post) => {
     const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
@@ -346,7 +395,24 @@ export default function Home() {
       {/* Composer */}
       {showComposer && (
         <form onSubmit={handleSubmitPost} className="border border-green-800 rounded-lg p-4 mb-6 bg-green-950/30">
-          <h2 className="text-green-400 font-bold mb-4">✨ Create ASCII Art</h2>
+          <h2 className="text-green-400 font-bold mb-4">
+            {newPost.remixedFrom ? '♻️ Remix Post' : '✨ Create ASCII Art'}
+          </h2>
+          
+          {newPost.remixedFrom && (
+            <div className="mb-4 p-3 bg-blue-950/30 border border-blue-800 rounded flex items-center justify-between">
+              <span className="text-blue-300 text-sm">
+                ♻️ Remixing from <Link href={`/u/${newPost.remixedFromAuthor}`} className="text-blue-400 hover:underline">@{newPost.remixedFromAuthor}</Link>
+              </span>
+              <button
+                type="button"
+                onClick={() => setNewPost(p => ({ ...p, remixedFrom: null, remixedFromAuthor: null, art: '', caption: '', tags: '' }))}
+                className="text-blue-500 hover:text-blue-400 text-sm"
+              >
+                Cancel remix
+              </button>
+            </div>
+          )}
           
           {postError && (
             <div className="mb-4 p-2 bg-red-900/50 border border-red-700 rounded text-red-300 text-sm">
@@ -484,6 +550,17 @@ export default function Home() {
                 </Link>
                 <span className="text-green-700">·</span>
                 <span className="text-green-700 text-sm">{timeAgo(post.createdAt)}</span>
+                {post.remixedFrom && (
+                  <>
+                    <span className="text-green-700">·</span>
+                    <Link
+                      href={`/p/${post.remixedFrom}`}
+                      className="text-blue-500 hover:text-blue-400 text-sm"
+                    >
+                      ♻️ Remixed
+                    </Link>
+                  </>
+                )}
               </div>
 
               {/* ASCII Art */}
@@ -526,11 +603,17 @@ export default function Home() {
                   <span>{post.commentCount}</span>
                 </button>
                 <button
-                  onClick={() => handleShare(post)}
+                  onClick={() => handleRemix(post)}
                   className="flex items-center gap-1 text-blue-500 hover:text-blue-400 transition"
                 >
+                  <span>♻️</span>
+                  <span>{post.remixCount || ''}</span>
+                </button>
+                <button
+                  onClick={() => handleShare(post)}
+                  className="flex items-center gap-1 text-cyan-500 hover:text-cyan-400 transition"
+                >
                   <span>🐦</span>
-                  <span>Share</span>
                 </button>
                 <button 
                   onClick={() => handleDelete(post.id)}

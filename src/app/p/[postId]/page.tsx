@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getPost, getComments } from '@/lib/db'
+import { getPost, getComments, getRemixCount } from '@/lib/db'
 import PostDetail from './PostDetail'
 
 interface Props {
@@ -60,6 +60,22 @@ export default async function PostPage({ params }: Props) {
   }
   
   const comments = getComments(postId)
+  const remixCount = getRemixCount(postId)
+  
+  // 원본 포스트 작성자 가져오기
+  let originalAuthor: string | undefined
+  if (post.remixedFrom) {
+    const originalPost = getPost(post.remixedFrom)
+    if (originalPost) {
+      originalAuthor = originalPost.author
+    }
+  }
+  
+  const postWithCounts = {
+    ...post,
+    remixCount,
+    originalAuthor,
+  }
   
   return (
     <main className="max-w-2xl mx-auto p-4">
@@ -75,7 +91,7 @@ export default async function PostPage({ params }: Props) {
         </div>
       </header>
       
-      <PostDetail post={post} initialComments={comments} />
+      <PostDetail post={postWithCounts} initialComments={comments} />
       
       {/* Footer */}
       <footer className="mt-8 pt-4 border-t border-green-800 text-center text-green-700 text-sm">

@@ -28,9 +28,17 @@ function initSchema() {
       caption TEXT NOT NULL,
       tags TEXT NOT NULL,
       fires INTEGER DEFAULT 0,
-      createdAt TEXT NOT NULL
+      createdAt TEXT NOT NULL,
+      remixedFrom TEXT
     )
   `)
+  
+  // Migration: add remixedFrom if missing
+  try {
+    database.run(`ALTER TABLE posts ADD COLUMN remixedFrom TEXT`)
+  } catch {
+    // Column already exists
+  }
   
   // Notifications table
   database.run(`
@@ -142,6 +150,7 @@ export interface Post {
   tags: string[]
   fires: number
   createdAt: string
+  remixedFrom: string | null
 }
 
 // DB Row 타입
@@ -153,6 +162,7 @@ interface PostRow {
   tags: string
   fires: number
   createdAt: string
+  remixedFrom: string | null
 }
 
 // 모든 포스트 가져오기 (최신순)
@@ -162,6 +172,7 @@ export function getAllPosts(): Post[] {
   return rows.map(row => ({
     ...row,
     tags: JSON.parse(row.tags),
+    remixedFrom: row.remixedFrom || null,
   }))
 }
 
@@ -171,15 +182,16 @@ export function createPost(data: {
   art: string
   caption: string
   tags: string[]
+  remixedFrom?: string
 }): Post {
   const database = getDb()
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
   
   database.run(`
-    INSERT INTO posts (id, author, art, caption, tags, fires, createdAt)
-    VALUES (?, ?, ?, ?, ?, 0, ?)
-  `, [id, data.author, data.art, data.caption, JSON.stringify(data.tags), createdAt])
+    INSERT INTO posts (id, author, art, caption, tags, fires, createdAt, remixedFrom)
+    VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+  `, [id, data.author, data.art, data.caption, JSON.stringify(data.tags), createdAt, data.remixedFrom || null])
 
   return {
     id,
@@ -189,6 +201,7 @@ export function createPost(data: {
     tags: data.tags,
     fires: 0,
     createdAt,
+    remixedFrom: data.remixedFrom || null,
   }
 }
 
@@ -210,7 +223,37 @@ export function getPost(id: string): Post | null {
   return {
     ...row,
     tags: JSON.parse(row.tags),
+    remixedFrom: row.remixedFrom || null,
   }
+}
+
+// 리믹스 목록 (원본 포스트의 리믹스들)
+export function getRemixes(postId: string): Post[] {
+  const database = getDb()
+  const rows = database.query('SELECT * FROM posts WHERE remixedFrom = ? ORDER BY createdAt DESC').all(postId) as PostRow[]
+  return rows.map(row => ({
+    ...row,
+    tags: JSON.parse(row.tags),
+    remixedFrom: row.remixedFrom || null,
+  }))
+}
+
+// 리믹스 카운트
+export function getRemixCount(postId: string): number {
+  const database = getDb()
+  const row = database.query('SELECT COUNT(*) as cnt FROM posts WHERE remixedFrom = ?').get(postId) as { cnt: number }
+  return row.cnt
+}
+
+// 모든 포스트의 리믹스 수 (bulk)
+export function getAllRemixCounts(): Record<string, number> {
+  const database = getDb()
+  const rows = database.query('SELECT remixedFrom, COUNT(*) as cnt FROM posts WHERE remixedFrom IS NOT NULL GROUP BY remixedFrom').all() as { remixedFrom: string, cnt: number }[]
+  const counts: Record<string, number> = {}
+  for (const row of rows) {
+    counts[row.remixedFrom] = row.cnt
+  }
+  return counts
 }
 
 // ===== 댓글 관련 =====
@@ -268,6 +311,7 @@ export function getPostsByAuthor(author: string): Post[] {
   return rows.map(row => ({
     ...row,
     tags: JSON.parse(row.tags),
+    remixedFrom: row.remixedFrom || null,
   }))
 }
 
@@ -400,7 +444,7 @@ export function addFireV2(postId: string): { fires: number } | null {
 
 // ===== Notifications =====
 
-export type NotificationType = 'fire' | 'comment' | 'follow'
+export type NotificationType = 'fire' | 'comment' | 'follow' | 'remix'
 
 export interface Notification {
   id: string

@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
       tags: string
       fires: number
       createdAt: string
+      remixedFrom: string | null
     }>
     
     // 댓글 수 가져오기
@@ -61,19 +62,36 @@ export async function GET(request: NextRequest) {
       GROUP BY postId
     `).all(...handles) as Array<{ postId: string; cnt: number }>
     
-    const countMap: Record<string, number> = {}
+    const commentCountMap: Record<string, number> = {}
     for (const row of commentCounts) {
-      countMap[row.postId] = row.cnt
+      commentCountMap[row.postId] = row.cnt
     }
     
-    // 포스트에 댓글 수 포함
-    const postsWithComments = posts.map(post => ({
+    // 리믹스 수 가져오기
+    const postIds = posts.map(p => p.id)
+    const remixPlaceholders = postIds.map(() => '?').join(',')
+    const remixCounts = postIds.length > 0 ? db.query(`
+      SELECT remixedFrom, COUNT(*) as cnt 
+      FROM posts 
+      WHERE remixedFrom IN (${remixPlaceholders})
+      GROUP BY remixedFrom
+    `).all(...postIds) as Array<{ remixedFrom: string; cnt: number }> : []
+    
+    const remixCountMap: Record<string, number> = {}
+    for (const row of remixCounts) {
+      remixCountMap[row.remixedFrom] = row.cnt
+    }
+    
+    // 포스트에 댓글 수, 리믹스 수 포함
+    const postsWithCounts = posts.map(post => ({
       ...post,
       tags: JSON.parse(post.tags),
-      commentCount: countMap[post.id] || 0
+      remixedFrom: post.remixedFrom || null,
+      commentCount: commentCountMap[post.id] || 0,
+      remixCount: remixCountMap[post.id] || 0,
     }))
     
-    return NextResponse.json(postsWithComments)
+    return NextResponse.json(postsWithCounts)
   } catch (error) {
     console.error('Failed to fetch following feed:', error)
     return NextResponse.json(
