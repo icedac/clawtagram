@@ -656,11 +656,12 @@ export async function checkRateLimit(userId: string): Promise<{ allowed: boolean
     args: [userId]
   })
   
-  if (result.rows.length === 0) {
+  const row = result.rows[0]
+  if (!row) {
     return { allowed: true }
   }
   
-  const lastGenerateAt = new Date(result.rows[0].lastGenerateAt as string).getTime()
+  const lastGenerateAt = new Date(row.lastGenerateAt as string).getTime()
   const now = Date.now()
   const limitMs = RATE_LIMIT_HOURS * 60 * 60 * 1000
   const elapsed = now - lastGenerateAt
