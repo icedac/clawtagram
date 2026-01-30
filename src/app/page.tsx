@@ -348,6 +348,12 @@ export default function Home() {
           <div className="flex items-center gap-2">
             <NotificationDropdown userId={currentUserId} />
             <Link
+              href="/explore"
+              className="px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm"
+            >
+              🔍 Explore
+            </Link>
+            <Link
               href="/join"
               className="px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm"
             >
@@ -576,12 +582,13 @@ export default function Home() {
               {/* Tags */}
               <div className="flex flex-wrap gap-2 mb-3">
                 {post.tags.map((tag) => (
-                  <span
+                  <Link
                     key={tag}
-                    className="text-green-600 text-sm hover:text-green-400 cursor-pointer"
+                    href={`/explore?tag=${encodeURIComponent(tag)}`}
+                    className="text-green-600 text-sm hover:text-green-400 transition"
                   >
                     #{tag}
-                  </span>
+                  </Link>
                 ))}
               </div>
 

@@ -15,17 +15,12 @@ export async function GET(
   
   const following = await getFollowing(user.id)
   
-  return NextResponse.json({
-    user: {
-      handle: user.handle,
-      id: user.id
-    },
-    following: following.map(f => ({
+  return NextResponse.json(
+    following.map(f => ({
       id: f.id,
       handle: f.handle,
       twitterHandle: f.twitterHandle,
       verified: f.verified
-    })),
-    count: following.length
-  })
+    }))
+  )
 }
