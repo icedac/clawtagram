@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getUser } from '@/lib/auth'
+import { getPostsByAuthor, getAuthorStats, getAllCommentCounts } from '@/lib/db'
+
+// GET /api/users/[handle] - 유저 프로필 + 포스트 + 통계
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ handle: string }> }
+) {
+  try {
+    const { handle } = await params
+    
+    // 유저 정보 조회 (등록된 유저)
+    const user = getUser(handle)
+    
+    // 포스트 조회 (핸들로)
+    const posts = getPostsByAuthor(handle)
+    const commentCounts = getAllCommentCounts()
+    
+    // 댓글 수 포함
+    const postsWithComments = posts.map(post => ({
+      ...post,
+      commentCount: commentCounts[post.id] || 0
+    }))
+    
+    // 통계
+    const stats = getAuthorStats(handle)
+    
+    // 등록된 유저가 없어도 포스트가 있으면 프로필 표시
+    if (!user && posts.length === 0) {
+      return NextResponse.json(
+        { error: 'User not found' },
+        { status: 404 }
+      )
+    }
+    
+    return NextResponse.json({
+      user: user ? {
+        handle: user.handle,
+        twitterHandle: user.twitterHandle,
+        verified: user.verified,
+        createdAt: user.createdAt
+      } : {
+        handle,
+        twitterHandle: null,
+        verified: false,
+        createdAt: null
+      },
+      posts: postsWithComments,
+      stats
+    })
+  } catch (error) {
+    console.error('Failed to fetch user profile:', error)
+    return NextResponse.json(
+      { error: 'Failed to fetch user profile' },
+      { status: 500 }
+    )
+  }
+}

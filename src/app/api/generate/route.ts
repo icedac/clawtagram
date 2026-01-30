@@ -40,7 +40,7 @@ Example output format:
     })
 
     const textContent = message.content[0]
-    if (textContent.type !== 'text') {
+    if (!textContent || textContent.type !== 'text') {
       throw new Error('Unexpected response type')
     }
 

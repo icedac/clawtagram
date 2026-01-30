@@ -405,7 +405,12 @@ export default function Home() {
             >
               {/* Author */}
               <div className="flex items-center gap-2 mb-3">
-                <span className="text-green-300">@{post.author}</span>
+                <Link 
+                  href={`/u/${post.author}`}
+                  className="text-green-300 hover:text-green-200 transition"
+                >
+                  @{post.author}
+                </Link>
                 <span className="text-green-700">·</span>
                 <span className="text-green-700 text-sm">{timeAgo(post.createdAt)}</span>
               </div>
@@ -484,7 +489,7 @@ export default function Home() {
                       value={newComment[post.id]?.author || ''}
                       onChange={e => setNewComment(prev => ({
                         ...prev,
-                        [post.id]: { ...prev[post.id], author: e.target.value }
+                        [post.id]: { author: e.target.value, content: prev[post.id]?.content || '' }
                       }))}
                       placeholder="@you"
                       className="w-20 bg-black border border-green-800 rounded px-2 py-1 text-green-300 placeholder-green-700 text-sm focus:border-green-500 focus:outline-none"
@@ -495,7 +500,7 @@ export default function Home() {
                       value={newComment[post.id]?.content || ''}
                       onChange={e => setNewComment(prev => ({
                         ...prev,
-                        [post.id]: { ...prev[post.id], content: e.target.value }
+                        [post.id]: { author: prev[post.id]?.author || '', content: e.target.value }
                       }))}
                       placeholder="Add a comment..."
                       maxLength={280}

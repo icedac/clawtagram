@@ -246,6 +246,40 @@ export function getCommentCount(postId: string): number {
   return row.cnt
 }
 
+// 작성자별 포스트 가져오기 (최신순)
+export function getPostsByAuthor(author: string): Post[] {
+  const database = getDb()
+  const rows = database.query('SELECT * FROM posts WHERE author = ? ORDER BY createdAt DESC').all(author) as PostRow[]
+  return rows.map(row => ({
+    ...row,
+    tags: JSON.parse(row.tags),
+  }))
+}
+
+// 작성자별 통계 (포스트 수, 총 🔥, 총 댓글)
+export function getAuthorStats(author: string): { postCount: number; totalFires: number; totalComments: number } {
+  const database = getDb()
+  
+  // 포스트 통계
+  const postStats = database.query(`
+    SELECT COUNT(*) as postCount, COALESCE(SUM(fires), 0) as totalFires 
+    FROM posts WHERE author = ?
+  `).get(author) as { postCount: number; totalFires: number }
+  
+  // 댓글 수 (해당 작성자의 모든 포스트에 달린 댓글)
+  const commentStats = database.query(`
+    SELECT COUNT(*) as totalComments 
+    FROM comments 
+    WHERE postId IN (SELECT id FROM posts WHERE author = ?)
+  `).get(author) as { totalComments: number }
+  
+  return {
+    postCount: postStats.postCount,
+    totalFires: postStats.totalFires,
+    totalComments: commentStats.totalComments
+  }
+}
+
 // 모든 포스트의 댓글 수 (bulk)
 export function getAllCommentCounts(): Record<string, number> {
   const database = getDb()

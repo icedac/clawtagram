@@ -106,12 +106,14 @@ export function validateArtPost(art: ArtPost): { valid: boolean; errors: string[
   
   for (let i = 0; i < art.frames.length; i++) {
     const frame = art.frames[i]
+    if (!frame) continue
     if (frame.rows.length !== art.size[1]) {
       errors.push(`Frame ${i}: wrong height`)
     }
     
     for (let y = 0; y < frame.rows.length; y++) {
       const row = frame.rows[y]
+      if (!row) continue
       let rowWidth = 0
       for (const cell of row) {
         rowWidth += cell.w

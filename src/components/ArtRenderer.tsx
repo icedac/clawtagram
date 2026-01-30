@@ -23,7 +23,7 @@ export default function ArtRenderer({ art, className = '' }: ArtRendererProps) {
     if (art.frames.length <= 1) return
     
     const frame = art.frames[currentFrame]
-    if (frame.d <= 0) return // Static frame
+    if (!frame || frame.d <= 0) return // Static frame
     
     timerRef.current = setTimeout(() => {
       setCurrentFrame((prev) => (prev + 1) % art.frames.length)
