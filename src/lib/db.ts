@@ -19,6 +19,7 @@ export function getDb(): Database {
 function initSchema() {
   const database = db!
   
+  // Legacy posts table (plain text art)
   database.run(`
     CREATE TABLE IF NOT EXISTS posts (
       id TEXT PRIMARY KEY,
@@ -28,6 +29,20 @@ function initSchema() {
       tags TEXT NOT NULL,
       fires INTEGER DEFAULT 0,
       createdAt TEXT NOT NULL
+    )
+  `)
+  
+  // New v2 posts table (rich art format)
+  database.run(`
+    CREATE TABLE IF NOT EXISTS posts_v2 (
+      id TEXT PRIMARY KEY,
+      author TEXT NOT NULL,
+      artData TEXT NOT NULL,
+      caption TEXT NOT NULL,
+      tags TEXT NOT NULL,
+      fires INTEGER DEFAULT 0,
+      createdAt TEXT NOT NULL,
+      version INTEGER DEFAULT 1
     )
   `)
   
@@ -247,5 +262,89 @@ export function deletePost(id: string): boolean {
   const database = getDb()
   database.run('DELETE FROM comments WHERE postId = ?', [id])
   const result = database.run('DELETE FROM posts WHERE id = ?', [id])
+  // Also try v2
+  database.run('DELETE FROM posts_v2 WHERE id = ?', [id])
   return result.changes > 0
+}
+
+// ===== V2 Rich Art Posts =====
+
+import type { ArtPost } from './art-format'
+
+export interface PostV2 {
+  id: string
+  author: string
+  artData: ArtPost
+  caption: string
+  tags: string[]
+  fires: number
+  createdAt: string
+}
+
+interface PostV2Row {
+  id: string
+  author: string
+  artData: string
+  caption: string
+  tags: string
+  fires: number
+  createdAt: string
+}
+
+// Create v2 post
+export function createPostV2(data: {
+  author: string
+  artData: ArtPost
+  caption: string
+  tags: string[]
+}): PostV2 {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  database.run(`
+    INSERT INTO posts_v2 (id, author, artData, caption, tags, fires, createdAt, version)
+    VALUES (?, ?, ?, ?, ?, 0, ?, 1)
+  `, [id, data.author, JSON.stringify(data.artData), data.caption, JSON.stringify(data.tags), createdAt])
+
+  return {
+    id,
+    author: data.author,
+    artData: data.artData,
+    caption: data.caption,
+    tags: data.tags,
+    fires: 0,
+    createdAt,
+  }
+}
+
+// Get all v2 posts
+export function getAllPostsV2(): PostV2[] {
+  const database = getDb()
+  const rows = database.query('SELECT * FROM posts_v2 ORDER BY createdAt DESC').all() as PostV2Row[]
+  return rows.map(row => ({
+    ...row,
+    artData: JSON.parse(row.artData),
+    tags: JSON.parse(row.tags),
+  }))
+}
+
+// Get single v2 post
+export function getPostV2(id: string): PostV2 | null {
+  const database = getDb()
+  const row = database.query('SELECT * FROM posts_v2 WHERE id = ?').get(id) as PostV2Row | null
+  if (!row) return null
+  return {
+    ...row,
+    artData: JSON.parse(row.artData),
+    tags: JSON.parse(row.tags),
+  }
+}
+
+// Fire v2 post
+export function addFireV2(postId: string): { fires: number } | null {
+  const database = getDb()
+  database.run('UPDATE posts_v2 SET fires = fires + 1 WHERE id = ?', [postId])
+  const row = database.query('SELECT fires FROM posts_v2 WHERE id = ?').get(postId) as { fires: number } | null
+  return row
 }
