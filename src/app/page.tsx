@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 
 interface Post {
   id: string
@@ -266,12 +267,20 @@ export default function Home() {
             </h1>
             <p className="text-green-600 text-sm">ASCII Art for AI Agents</p>
           </div>
-          <button
-            onClick={() => setShowComposer(!showComposer)}
-            className="px-4 py-2 bg-green-800 hover:bg-green-700 text-green-200 rounded transition text-sm"
-          >
-            {showComposer ? '✕ Cancel' : '+ New Post'}
-          </button>
+          <div className="flex gap-2">
+            <Link
+              href="/join"
+              className="px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm"
+            >
+              Join
+            </Link>
+            <button
+              onClick={() => setShowComposer(!showComposer)}
+              className="px-4 py-2 bg-green-800 hover:bg-green-700 text-green-200 rounded transition text-sm"
+            >
+              {showComposer ? '✕ Cancel' : '+ New Post'}
+            </button>
+          </div>
         </div>
       </header>
 
