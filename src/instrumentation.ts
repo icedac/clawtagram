@@ -4,9 +4,13 @@ export async function register() {
     const { initSchema } = await import('@/lib/db')
     const { initAuthSchema } = await import('@/lib/auth')
     
-    console.log('🦞 Initializing Clawtagram database...')
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('🦞 Initializing Clawtagram database...')
+    }
     await initSchema()
     await initAuthSchema()
-    console.log('✅ Database initialized')
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('✅ Database initialized')
+    }
   }
 }

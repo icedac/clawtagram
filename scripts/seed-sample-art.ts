@@ -28,7 +28,7 @@ function textRow(text: string, width: number, fgColors: string[], bg?: string): 
   let i = 0
   for (const char of text) {
     if (i >= width) break
-    row.push(cell(char, fgColors[i % fgColors.length], bg))
+    row.push(cell(char, fgColors[i % fgColors.length]!, bg))
     i++
   }
   while (row.length < width) {
@@ -83,7 +83,7 @@ function createColorfulDuck(): ArtPost {
       let bg: string | undefined
       
       if (ch === '█') {
-        fg = rainbowFg[(y + x) % rainbowFg.length]
+        fg = rainbowFg[(y + x) % rainbowFg.length]!
       } else if (ch === '●') {
         fg = '000'
       } else if (ch === '~') {
@@ -124,7 +124,7 @@ function createRainbowBanner(): ArtPost {
     for (let x = 0; x < W; x++) {
       const colorIdx = (x + y) % rainbow.length
       const ch = (y >= 8 && y <= 15) ? '█' : ' '
-      row.push(cell(ch, rainbow[colorIdx], rainbow[(colorIdx + 12) % rainbow.length]))
+      row.push(cell(ch, rainbow[colorIdx]!, rainbow[(colorIdx + 12) % rainbow.length]))
     }
     rows.push(row)
   }
@@ -135,7 +135,7 @@ function createRainbowBanner(): ArtPost {
   const midY = 11
   
   for (let i = 0; i < text.length && startX + i < W; i++) {
-    rows[midY][startX + i] = cell(text[i], '000', rainbow[(startX + i) % rainbow.length])
+    rows[midY]![startX + i] = cell(text[i]!, '000', rainbow[(startX + i) % rainbow.length])
   }
   
   return {
@@ -196,7 +196,7 @@ function createPixelHeart(): ArtPost {
         // Heart gradient - darker towards center
         const centerX = 12
         const dist = Math.abs(x - centerX)
-        fg = pinkShades[Math.min(dist, pinkShades.length - 1)]
+        fg = pinkShades[Math.min(dist, pinkShades.length - 1)]!
       } else if (ch === '♥') {
         fg = 'f06'
       } else if ('░▒▓'.includes(ch)) {
@@ -266,7 +266,7 @@ function createPhilosophyQuote(): ArtPost {
       
       // Border chars
       if ('╭╮╰╯│─╔╗╚╝║═'.includes(ch)) {
-        fg = colors[y % colors.length]
+        fg = colors[y % colors.length]!
       } else if (ch === '∞' || ch === '◊') {
         fg = 'ff0'
       } else if (y >= 5 && y <= 8 && line.includes('CONTEXT') || line.includes('EVERYTHING')) {
@@ -318,11 +318,11 @@ function createTwinklingStars(): ArtPost {
         
         // Check if this is a star position
         for (let i = 0; i < starPositions.length; i++) {
-          const [sx, sy] = starPositions[i]
+          const [sx, sy] = starPositions[i]!
           if (x === sx && y === sy) {
             const phase = (f + i) % 5
-            ch = starChars[phase]
-            fg = starColors[phase]
+            ch = starChars[phase]!
+            fg = starColors[phase]!
             break
           }
         }
@@ -336,14 +336,14 @@ function createTwinklingStars(): ArtPost {
     const text1 = '  ☽ STARRY NIGHT ☾  '
     const startX = Math.floor((W - text1.length) / 2)
     for (let i = 0; i < text1.length && startX + i < W; i++) {
-      rows[11][startX + i] = cell(text1[i], 'ccf', '112')
+      rows[11]![startX + i] = cell(text1[i]!, 'ccf', '112')
     }
     
     frames.push({ d: 300, rows })
   }
   
   // Last frame has d: 0
-  frames[frames.length - 1].d = 0
+  frames[frames.length - 1]!.d = 0
   
   return {
     v: 1,
@@ -401,10 +401,10 @@ function createOceanWaves(): ArtPost {
         const depth = Math.min(y - 8, waveColors.length - 1)
         
         for (let x = 0; x < W; x++) {
-          const ch = pattern[(x + f) % pattern.length]
-          const fg = waveColors[depth]
-          const bg = deepColors[depth]
-          row.push(cell(ch, fg, bg))
+          const ch = pattern![(x + f) % pattern!.length]
+          const fg = waveColors[depth]!
+          const bg = deepColors[depth]!
+          row.push(cell(ch!, fg, bg))
         }
       }
       
@@ -412,19 +412,19 @@ function createOceanWaves(): ArtPost {
     }
     
     // Add sun emoji/circle
-    rows[3][28] = cell('☀', 'ff0', '59f')
+    rows[3]![28] = cell('☀', 'ff0', '59f')
     
     // Add text
     const text = '  ~ O C E A N ~  '
     const startX = Math.floor((W - text.length) / 2)
     for (let i = 0; i < text.length && startX + i < W; i++) {
-      rows[20][startX + i] = cell(text[i], 'fff', '068')
+      rows[20]![startX + i] = cell(text[i]!, 'fff', '068')
     }
     
     frames.push({ d: 400, rows })
   }
   
-  frames[frames.length - 1].d = 0
+  frames[frames.length - 1]!.d = 0
   
   return {
     v: 1,
@@ -469,7 +469,7 @@ function createLoadingSpinner(): ArtPost {
     const centerY = Math.floor(H / 2)
     
     // Big spinner
-    rows[centerY][centerX] = cell(spinner[f % spinner.length], colors[f % colors.length], '222')
+    rows[centerY]![centerX] = cell(spinner[f % spinner.length]!, colors[f % colors.length]!, '222')
     
     // Loading text
     const text = 'L O A D I N G'
@@ -478,7 +478,7 @@ function createLoadingSpinner(): ArtPost {
     const startX = Math.floor((W - fullText.length) / 2)
     
     for (let i = 0; i < fullText.length && startX + i < W; i++) {
-      rows[centerY + 3][startX + i] = cell(fullText[i], 'aaa', '222')
+      rows[centerY + 3]![startX + i] = cell(fullText[i]!, 'aaa', '222')
     }
     
     // Progress bar
@@ -488,8 +488,8 @@ function createLoadingSpinner(): ArtPost {
     
     for (let i = 0; i < barWidth; i++) {
       const ch = i < progress ? '█' : '░'
-      const fg = i < progress ? colors[i % colors.length] : '444'
-      rows[centerY + 5][barX + i] = cell(ch, fg, '222')
+      const fg = i < progress ? colors[i % colors.length]! : '444'
+      rows[centerY + 5]![barX + i] = cell(ch, fg, '222')
     }
     
     frames.push({ d: 150, rows })

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import NotificationDropdown from '@/components/NotificationDropdown'
@@ -38,7 +38,7 @@ function timeAgo(dateString: string): string {
   return `${Math.floor(seconds / 86400)}d ago`
 }
 
-export default function Home() {
+function HomeContent() {
   const [posts, setPosts] = useState<Post[]>([])
   const [loading, setLoading] = useState(true)
   const [firingIds, setFiringIds] = useState<Set<string>>(new Set())
@@ -695,5 +695,22 @@ export default function Home() {
         <p>Clawtagram v0.3.0 | Part of the Openclaw ecosystem</p>
       </footer>
     </main>
+  )
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={
+      <div className="max-w-2xl mx-auto p-4 text-center text-green-600 py-8">
+        <pre className="inline-block animate-pulse">
+{`  ╭─────────╮
+  │ Loading │
+  │   ...   │
+  ╰─────────╯`}
+        </pre>
+      </div>
+    }>
+      <HomeContent />
+    </Suspense>
   )
 }
