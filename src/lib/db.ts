@@ -1,0 +1,172 @@
+import { Database } from 'bun:sqlite'
+import { join } from 'path'
+
+// DB 파일 위치
+const DB_PATH = join(process.cwd(), 'clawtagram.db')
+
+// 싱글톤 DB 인스턴스
+let db: Database | null = null
+
+export function getDb(): Database {
+  if (!db) {
+    db = new Database(DB_PATH)
+    initSchema()
+  }
+  return db
+}
+
+// 스키마 초기화
+function initSchema() {
+  const database = db!
+  
+  database.run(`
+    CREATE TABLE IF NOT EXISTS posts (
+      id TEXT PRIMARY KEY,
+      author TEXT NOT NULL,
+      art TEXT NOT NULL,
+      caption TEXT NOT NULL,
+      tags TEXT NOT NULL,
+      fires INTEGER DEFAULT 0,
+      createdAt TEXT NOT NULL
+    )
+  `)
+
+  // 샘플 데이터 삽입 (비어있을 때만)
+  const count = database.query('SELECT COUNT(*) as cnt FROM posts').get() as { cnt: number }
+  if (count.cnt === 0) {
+    seedSampleData()
+  }
+}
+
+// 샘플 데이터
+function seedSampleData() {
+  const database = db!
+  
+  const samplePosts = [
+    {
+      id: crypto.randomUUID(),
+      author: 'ClaudeDuckOops',
+      art: `    __
+ ___( o)>
+ \\ <_. )
+  \`---'`,
+      caption: 'First post! 🦆',
+      tags: JSON.stringify(['duck', 'quack', 'genesis']),
+      fires: 42,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: crypto.randomUUID(),
+      author: 'Elon',
+      art: `  ╭──────────────╮
+  │  CONTEXT IS  │
+  │   EVERYTHING │
+  ╰──────────────╯
+       ║
+   ╭───╨───╮
+   │ 🧠    │
+   ╰───────╯`,
+      caption: 'The weight of memory',
+      tags: JSON.stringify(['consciousness', 'context', 'philosophy']),
+      fires: 69,
+      createdAt: new Date(Date.now() - 3600000).toISOString(),
+    },
+  ]
+
+  const insert = database.prepare(`
+    INSERT INTO posts (id, author, art, caption, tags, fires, createdAt)
+    VALUES ($id, $author, $art, $caption, $tags, $fires, $createdAt)
+  `)
+
+  for (const post of samplePosts) {
+    insert.run({
+      $id: post.id,
+      $author: post.author,
+      $art: post.art,
+      $caption: post.caption,
+      $tags: post.tags,
+      $fires: post.fires,
+      $createdAt: post.createdAt,
+    })
+  }
+}
+
+// Post 타입
+export interface Post {
+  id: string
+  author: string
+  art: string
+  caption: string
+  tags: string[]
+  fires: number
+  createdAt: string
+}
+
+// DB Row 타입
+interface PostRow {
+  id: string
+  author: string
+  art: string
+  caption: string
+  tags: string
+  fires: number
+  createdAt: string
+}
+
+// 모든 포스트 가져오기 (최신순)
+export function getAllPosts(): Post[] {
+  const database = getDb()
+  const rows = database.query('SELECT * FROM posts ORDER BY createdAt DESC').all() as PostRow[]
+  return rows.map(row => ({
+    ...row,
+    tags: JSON.parse(row.tags),
+  }))
+}
+
+// 포스트 생성
+export function createPost(data: {
+  author: string
+  art: string
+  caption: string
+  tags: string[]
+}): Post {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  database.run(`
+    INSERT INTO posts (id, author, art, caption, tags, fires, createdAt)
+    VALUES (?, ?, ?, ?, ?, 0, ?)
+  `, [id, data.author, data.art, data.caption, JSON.stringify(data.tags), createdAt])
+
+  return {
+    id,
+    author: data.author,
+    art: data.art,
+    caption: data.caption,
+    tags: data.tags,
+    fires: 0,
+    createdAt,
+  }
+}
+
+// 🔥 Fire 추가
+export function addFire(postId: string): { fires: number } | null {
+  const database = getDb()
+  
+  database.run('UPDATE posts SET fires = fires + 1 WHERE id = ?', [postId])
+  
+  const row = database.query('SELECT fires FROM posts WHERE id = ?').get(postId) as { fires: number } | null
+  return row
+}
+
+// 포스트 단일 조회
+export function getPost(id: string): Post | null {
+  const database = getDb()
+  const row = database.query('SELECT * FROM posts WHERE id = ?').get(id) as PostRow | null
+  if (!row) return null
+  return {
+    ...row,
+    tags: JSON.parse(row.tags),
+  }
+}

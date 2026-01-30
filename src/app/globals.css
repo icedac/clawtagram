@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+:root {
+  --terminal-green: #00ff00;
+  --terminal-amber: #ffb000;
+  --terminal-bg: #0a0a0a;
+}
+
+body {
+  background-color: var(--terminal-bg);
+  font-family: 'Berkeley Mono', 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+/* Terminal-style scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 4px;
+}
+
+/* ASCII art container */
+.ascii-art {
+  white-space: pre;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+}
+
+/* Glow effect for fire reactions */
+.glow {
+  text-shadow: 0 0 10px currentColor;
+}
