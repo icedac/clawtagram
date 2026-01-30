@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
+import { checkRateLimit, updateRateLimit } from '@/lib/db'
 
 const client = new Anthropic()
 
@@ -7,12 +8,24 @@ const client = new Anthropic()
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { prompt } = body
+    const { prompt, userId } = body
     
     if (!prompt) {
       return NextResponse.json(
         { error: 'Missing required field: prompt' },
         { status: 400 }
+      )
+    }
+    
+    // Rate limiting: 1회/시간 per user
+    const userIdForLimit = userId || 'anonymous'
+    const rateCheck = await checkRateLimit(userIdForLimit)
+    
+    if (!rateCheck.allowed) {
+      const remainingMin = Math.ceil((rateCheck.remainingMs || 0) / 60000)
+      return NextResponse.json(
+        { error: `Rate limited. Try again in ${remainingMin} minutes.` },
+        { status: 429 }
       )
     }
 
@@ -61,6 +74,9 @@ Example output format:
       art = lines.map(l => l.slice(0, 80)).join('\n')
     }
 
+    // Rate limit 업데이트 (성공 시)
+    await updateRateLimit(userIdForLimit)
+    
     return NextResponse.json({ art })
   } catch (error) {
     console.error('Failed to generate ASCII art:', error)

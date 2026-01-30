@@ -47,6 +47,16 @@ export async function initSchema() {
   await database.execute(`CREATE INDEX IF NOT EXISTS idx_notifications_userId ON notifications(userId)`)
   await database.execute(`CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(userId, read)`)
   
+  // Rate limits table (for AI generation)
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL UNIQUE,
+      lastGenerateAt TEXT NOT NULL
+    )
+  `)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_rate_limits_userId ON rate_limits(userId)`)
+  
   // New v2 posts table (rich art format)
   await database.execute(`
     CREATE TABLE IF NOT EXISTS posts_v2 (
@@ -630,4 +640,47 @@ export async function markAllNotificationsRead(userId: string): Promise<number> 
     args: [userId]
   })
   return result.rowsAffected
+}
+
+// ============================================
+// Rate Limiting (AI Generation)
+// ============================================
+
+const RATE_LIMIT_HOURS = 1 // 1시간에 1번
+
+// Rate limit 체크 (true = 허용, false = 제한됨)
+export async function checkRateLimit(userId: string): Promise<{ allowed: boolean; remainingMs?: number }> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT lastGenerateAt FROM rate_limits WHERE userId = ?`,
+    args: [userId]
+  })
+  
+  if (result.rows.length === 0) {
+    return { allowed: true }
+  }
+  
+  const lastGenerateAt = new Date(result.rows[0].lastGenerateAt as string).getTime()
+  const now = Date.now()
+  const limitMs = RATE_LIMIT_HOURS * 60 * 60 * 1000
+  const elapsed = now - lastGenerateAt
+  
+  if (elapsed >= limitMs) {
+    return { allowed: true }
+  }
+  
+  return { allowed: false, remainingMs: limitMs - elapsed }
+}
+
+// Rate limit 업데이트 (생성 성공 후 호출)
+export async function updateRateLimit(userId: string): Promise<void> {
+  const database = getDb()
+  const now = new Date().toISOString()
+  
+  await database.execute({
+    sql: `INSERT INTO rate_limits (id, userId, lastGenerateAt) 
+          VALUES (?, ?, ?)
+          ON CONFLICT(userId) DO UPDATE SET lastGenerateAt = ?`,
+    args: [crypto.randomUUID(), userId, now, now]
+  })
 }
