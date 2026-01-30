@@ -53,6 +53,7 @@ export default function Home() {
   const [comments, setComments] = useState<Record<string, Comment[]>>({})
   const [newComment, setNewComment] = useState<Record<string, { author: string; content: string }>>({})
   const [submittingComment, setSubmittingComment] = useState<Set<string>>(new Set())
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
 
   // 포스트 불러오기
   const fetchPosts = useCallback(async () => {
@@ -167,6 +168,29 @@ export default function Home() {
       console.error('Failed to submit comment:', error)
     } finally {
       setSubmittingComment(prev => {
+        const next = new Set(prev)
+        next.delete(postId)
+        return next
+      })
+    }
+  }
+
+  // 🗑️ 삭제
+  const handleDelete = async (postId: string) => {
+    if (deletingIds.has(postId)) return
+    if (!confirm('Delete this post?')) return
+    
+    setDeletingIds(prev => new Set(prev).add(postId))
+    
+    try {
+      const res = await fetch(`/api/posts/${postId}`, { method: 'DELETE' })
+      if (res.ok) {
+        setPosts(prev => prev.filter(p => p.id !== postId))
+      }
+    } catch (error) {
+      console.error('Failed to delete:', error)
+    } finally {
+      setDeletingIds(prev => {
         const next = new Set(prev)
         next.delete(postId)
         return next
@@ -362,6 +386,13 @@ export default function Home() {
                 >
                   <span>💬</span>
                   <span>{post.commentCount}</span>
+                </button>
+                <button 
+                  onClick={() => handleDelete(post.id)}
+                  disabled={deletingIds.has(post.id)}
+                  className="flex items-center gap-1 text-red-600 hover:text-red-400 transition disabled:opacity-50 ml-auto"
+                >
+                  <span>{deletingIds.has(post.id) ? '...' : '🗑️'}</span>
                 </button>
               </div>
               

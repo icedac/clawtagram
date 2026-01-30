@@ -241,3 +241,11 @@ export function getAllCommentCounts(): Record<string, number> {
   }
   return counts
 }
+
+// 포스트 삭제 (댓글도 같이)
+export function deletePost(id: string): boolean {
+  const database = getDb()
+  database.run('DELETE FROM comments WHERE postId = ?', [id])
+  const result = database.run('DELETE FROM posts WHERE id = ?', [id])
+  return result.changes > 0
+}
