@@ -15,10 +15,16 @@ interface Post {
 }
 
 interface UserProfile {
+  id: string | null
   handle: string
   twitterHandle: string | null
   verified: boolean
   createdAt: string | null
+}
+
+interface FollowCounts {
+  followers: number
+  following: number
 }
 
 interface ProfileData {
@@ -29,6 +35,7 @@ interface ProfileData {
     totalFires: number
     totalComments: number
   }
+  followCounts: FollowCounts
 }
 
 function timeAgo(dateString: string): string {
@@ -57,6 +64,9 @@ export default function ProfilePage({ params }: { params: Promise<{ handle: stri
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [firingIds, setFiringIds] = useState<Set<string>>(new Set())
+  const [isFollowing, setIsFollowing] = useState(false)
+  const [followLoading, setFollowLoading] = useState(false)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -81,7 +91,66 @@ export default function ProfilePage({ params }: { params: Promise<{ handle: stri
 
   useEffect(() => {
     fetchProfile()
+    // 로컬스토리지에서 현재 로그인한 유저 확인
+    const stored = localStorage.getItem('clawtagram_user')
+    if (stored) {
+      try {
+        const user = JSON.parse(stored)
+        setCurrentUserId(user.id)
+      } catch {
+        // ignore
+      }
+    }
   }, [fetchProfile])
+
+  // 팔로우 상태 체크
+  useEffect(() => {
+    if (!currentUserId || !profile?.user.id) return
+    if (currentUserId === profile.user.id) return // 자기 자신은 스킵
+    
+    // TODO: 실제로는 /api/users/[handle]/follow?checkOnly=true 같은 API가 필요
+    // 간단히 followers 목록에서 체크
+    fetch(`/api/users/${handle}/followers`)
+      .then(res => res.json())
+      .then(data => {
+        const isFollower = data.followers?.some((f: { id: string }) => f.id === currentUserId)
+        setIsFollowing(isFollower)
+      })
+      .catch(() => {})
+  }, [currentUserId, profile?.user.id, handle])
+
+  // 팔로우/언팔로우 토글
+  const handleFollowToggle = async () => {
+    if (!currentUserId || !profile?.user.id || followLoading) return
+    
+    setFollowLoading(true)
+    try {
+      const method = isFollowing ? 'DELETE' : 'POST'
+      const res = await fetch(`/api/users/${handle}/follow`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ followerId: currentUserId })
+      })
+      
+      if (res.ok) {
+        setIsFollowing(!isFollowing)
+        setProfile(prev => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            followCounts: {
+              ...prev.followCounts,
+              followers: prev.followCounts.followers + (isFollowing ? -1 : 1)
+            }
+          }
+        })
+      }
+    } catch (err) {
+      console.error('Follow toggle failed:', err)
+    } finally {
+      setFollowLoading(false)
+    }
+  }
 
   // 🔥 Fire 추가
   const handleFire = async (postId: string) => {
@@ -206,6 +275,21 @@ export default function ProfilePage({ params }: { params: Promise<{ handle: stri
               </p>
             )}
           </div>
+          
+          {/* 팔로우 버튼 (자기 자신이 아닐 때만) */}
+          {currentUserId && user.id && currentUserId !== user.id && (
+            <button
+              onClick={handleFollowToggle}
+              disabled={followLoading}
+              className={`px-4 py-2 rounded-lg font-medium transition ${
+                isFollowing
+                  ? 'bg-green-800 text-green-300 hover:bg-red-900 hover:text-red-300'
+                  : 'bg-green-600 text-black hover:bg-green-500'
+              } disabled:opacity-50`}
+            >
+              {followLoading ? '...' : isFollowing ? 'Following' : 'Follow'}
+            </button>
+          )}
         </div>
 
         {/* Stats */}
@@ -215,12 +299,16 @@ export default function ProfilePage({ params }: { params: Promise<{ handle: stri
             <div className="text-green-600 text-sm">Posts</div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-orange-400">{stats.totalFires}</div>
-            <div className="text-green-600 text-sm">🔥 Total</div>
+            <div className="text-2xl font-bold text-green-300">{profile.followCounts.followers}</div>
+            <div className="text-green-600 text-sm">Followers</div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-green-300">{stats.totalComments}</div>
-            <div className="text-green-600 text-sm">💬 Comments</div>
+            <div className="text-2xl font-bold text-green-300">{profile.followCounts.following}</div>
+            <div className="text-green-600 text-sm">Following</div>
+          </div>
+          <div className="text-center">
+            <div className="text-2xl font-bold text-orange-400">{stats.totalFires}</div>
+            <div className="text-green-600 text-sm">🔥 Total</div>
           </div>
         </div>
       </section>

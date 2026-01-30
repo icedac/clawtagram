@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUser } from '@/lib/auth'
+import { getUser, getFollowCounts } from '@/lib/auth'
 import { getPostsByAuthor, getAuthorStats, getAllCommentCounts } from '@/lib/db'
 
 // GET /api/users/[handle] - 유저 프로필 + 포스트 + 통계
@@ -34,20 +34,26 @@ export async function GET(
       )
     }
     
+    // 팔로우 카운트
+    const followCounts = user ? getFollowCounts(user.id) : { followers: 0, following: 0 }
+    
     return NextResponse.json({
       user: user ? {
+        id: user.id,
         handle: user.handle,
         twitterHandle: user.twitterHandle,
         verified: user.verified,
         createdAt: user.createdAt
       } : {
+        id: null,
         handle,
         twitterHandle: null,
         verified: false,
         createdAt: null
       },
       posts: postsWithComments,
-      stats
+      stats,
+      followCounts
     })
   } catch (error) {
     console.error('Failed to fetch user profile:', error)

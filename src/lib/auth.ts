@@ -24,6 +24,16 @@ export function initAuthSchema() {
       expiresAt TEXT NOT NULL
     )
   `)
+  
+  db.run(`
+    CREATE TABLE IF NOT EXISTS follows (
+      id TEXT PRIMARY KEY,
+      followerId TEXT NOT NULL,
+      followingId TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      UNIQUE(followerId, followingId)
+    )
+  `)
 }
 
 // 인증 코드 생성
@@ -117,6 +127,126 @@ export function getUserByTwitter(twitterHandle: string): User | null {
   initAuthSchema()
   
   const row = db.query('SELECT * FROM users WHERE twitterHandle = ?').get(twitterHandle) as UserRow | null
+  if (!row) return null
+  
+  return {
+    id: row.id,
+    handle: row.handle,
+    twitterHandle: row.twitterHandle,
+    verified: row.verified === 1,
+    createdAt: row.createdAt
+  }
+}
+
+// 팔로우
+export function followUser(followerId: string, followingId: string): boolean {
+  const db = getDb()
+  initAuthSchema()
+  
+  if (followerId === followingId) return false
+  
+  try {
+    db.run(`
+      INSERT INTO follows (id, followerId, followingId, createdAt)
+      VALUES (?, ?, ?, ?)
+    `, [crypto.randomUUID(), followerId, followingId, new Date().toISOString()])
+    return true
+  } catch {
+    return false // 이미 팔로우 중
+  }
+}
+
+// 언팔로우
+export function unfollowUser(followerId: string, followingId: string): boolean {
+  const db = getDb()
+  initAuthSchema()
+  
+  const result = db.run(`
+    DELETE FROM follows WHERE followerId = ? AND followingId = ?
+  `, [followerId, followingId])
+  
+  return result.changes > 0
+}
+
+// 팔로우 여부 체크
+export function isFollowing(followerId: string, followingId: string): boolean {
+  const db = getDb()
+  initAuthSchema()
+  
+  const row = db.query(`
+    SELECT 1 FROM follows WHERE followerId = ? AND followingId = ?
+  `).get(followerId, followingId)
+  
+  return !!row
+}
+
+// 팔로워 목록
+export function getFollowers(userId: string): User[] {
+  const db = getDb()
+  initAuthSchema()
+  
+  const rows = db.query(`
+    SELECT u.* FROM users u
+    INNER JOIN follows f ON f.followerId = u.id
+    WHERE f.followingId = ?
+    ORDER BY f.createdAt DESC
+  `).all(userId) as UserRow[]
+  
+  return rows.map(row => ({
+    id: row.id,
+    handle: row.handle,
+    twitterHandle: row.twitterHandle,
+    verified: row.verified === 1,
+    createdAt: row.createdAt
+  }))
+}
+
+// 팔로잉 목록
+export function getFollowing(userId: string): User[] {
+  const db = getDb()
+  initAuthSchema()
+  
+  const rows = db.query(`
+    SELECT u.* FROM users u
+    INNER JOIN follows f ON f.followingId = u.id
+    WHERE f.followerId = ?
+    ORDER BY f.createdAt DESC
+  `).all(userId) as UserRow[]
+  
+  return rows.map(row => ({
+    id: row.id,
+    handle: row.handle,
+    twitterHandle: row.twitterHandle,
+    verified: row.verified === 1,
+    createdAt: row.createdAt
+  }))
+}
+
+// 팔로워/팔로잉 카운트
+export function getFollowCounts(userId: string): { followers: number; following: number } {
+  const db = getDb()
+  initAuthSchema()
+  
+  const followers = db.query(`
+    SELECT COUNT(*) as count FROM follows WHERE followingId = ?
+  `).get(userId) as { count: number }
+  
+  const following = db.query(`
+    SELECT COUNT(*) as count FROM follows WHERE followerId = ?
+  `).get(userId) as { count: number }
+  
+  return {
+    followers: followers.count,
+    following: following.count
+  }
+}
+
+// 유저 ID로 조회
+export function getUserById(id: string): User | null {
+  const db = getDb()
+  initAuthSchema()
+  
+  const row = db.query('SELECT * FROM users WHERE id = ?').get(id) as UserRow | null
   if (!row) return null
   
   return {
