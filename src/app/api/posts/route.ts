@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAllPosts, createPost } from '@/lib/db'
+import { getAllPosts, createPost, getAllCommentCounts } from '@/lib/db'
 
 // GET /api/posts - 모든 포스트 조회
 export async function GET() {
   try {
     const posts = getAllPosts()
-    return NextResponse.json(posts)
+    const commentCounts = getAllCommentCounts()
+    
+    // 댓글 수 포함
+    const postsWithComments = posts.map(post => ({
+      ...post,
+      commentCount: commentCounts[post.id] || 0
+    }))
+    
+    return NextResponse.json(postsWithComments)
   } catch (error) {
     console.error('Failed to fetch posts:', error)
     return NextResponse.json(

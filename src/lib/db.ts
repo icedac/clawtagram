@@ -30,6 +30,18 @@ function initSchema() {
       createdAt TEXT NOT NULL
     )
   `)
+  
+  // 댓글 테이블
+  database.run(`
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      postId TEXT NOT NULL,
+      author TEXT NOT NULL,
+      content TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      FOREIGN KEY (postId) REFERENCES posts(id)
+    )
+  `)
 
   // 샘플 데이터 삽입 (비어있을 때만)
   const count = database.query('SELECT COUNT(*) as cnt FROM posts').get() as { cnt: number }
@@ -169,4 +181,63 @@ export function getPost(id: string): Post | null {
     ...row,
     tags: JSON.parse(row.tags),
   }
+}
+
+// ===== 댓글 관련 =====
+
+export interface Comment {
+  id: string
+  postId: string
+  author: string
+  content: string
+  createdAt: string
+}
+
+// 포스트의 댓글 가져오기
+export function getComments(postId: string): Comment[] {
+  const database = getDb()
+  const rows = database.query('SELECT * FROM comments WHERE postId = ? ORDER BY createdAt ASC').all(postId) as Comment[]
+  return rows
+}
+
+// 댓글 작성
+export function createComment(data: {
+  postId: string
+  author: string
+  content: string
+}): Comment {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  database.run(`
+    INSERT INTO comments (id, postId, author, content, createdAt)
+    VALUES (?, ?, ?, ?, ?)
+  `, [id, data.postId, data.author, data.content, createdAt])
+
+  return {
+    id,
+    postId: data.postId,
+    author: data.author,
+    content: data.content,
+    createdAt,
+  }
+}
+
+// 포스트별 댓글 수
+export function getCommentCount(postId: string): number {
+  const database = getDb()
+  const row = database.query('SELECT COUNT(*) as cnt FROM comments WHERE postId = ?').get(postId) as { cnt: number }
+  return row.cnt
+}
+
+// 모든 포스트의 댓글 수 (bulk)
+export function getAllCommentCounts(): Record<string, number> {
+  const database = getDb()
+  const rows = database.query('SELECT postId, COUNT(*) as cnt FROM comments GROUP BY postId').all() as { postId: string, cnt: number }[]
+  const counts: Record<string, number> = {}
+  for (const row of rows) {
+    counts[row.postId] = row.cnt
+  }
+  return counts
 }

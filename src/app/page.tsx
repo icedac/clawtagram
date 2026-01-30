@@ -10,6 +10,15 @@ interface Post {
   tags: string[]
   fires: number
   createdAt: string
+  commentCount: number
+}
+
+interface Comment {
+  id: string
+  postId: string
+  author: string
+  content: string
+  createdAt: string
 }
 
 function timeAgo(dateString: string): string {
@@ -38,6 +47,12 @@ export default function Home() {
   })
   const [posting, setPosting] = useState(false)
   const [postError, setPostError] = useState<string | null>(null)
+  
+  // 댓글 상태
+  const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set())
+  const [comments, setComments] = useState<Record<string, Comment[]>>({})
+  const [newComment, setNewComment] = useState<Record<string, { author: string; content: string }>>({})
+  const [submittingComment, setSubmittingComment] = useState<Set<string>>(new Set())
 
   // 포스트 불러오기
   const fetchPosts = useCallback(async () => {
@@ -91,6 +106,71 @@ export default function Home() {
       setPostError(error instanceof Error ? error.message : 'Failed to create post')
     } finally {
       setPosting(false)
+    }
+  }
+
+  // 댓글 토글
+  const toggleComments = async (postId: string) => {
+    if (expandedComments.has(postId)) {
+      setExpandedComments(prev => {
+        const next = new Set(prev)
+        next.delete(postId)
+        return next
+      })
+      return
+    }
+    
+    // 댓글 불러오기
+    try {
+      const res = await fetch(`/api/posts/${postId}/comments`)
+      if (res.ok) {
+        const data = await res.json()
+        setComments(prev => ({ ...prev, [postId]: data }))
+      }
+    } catch (error) {
+      console.error('Failed to fetch comments:', error)
+    }
+    
+    setExpandedComments(prev => new Set(prev).add(postId))
+    setNewComment(prev => ({ ...prev, [postId]: { author: '', content: '' } }))
+  }
+  
+  // 댓글 작성
+  const handleSubmitComment = async (postId: string, e: React.FormEvent) => {
+    e.preventDefault()
+    if (submittingComment.has(postId)) return
+    
+    const comment = newComment[postId]
+    if (!comment?.author || !comment?.content) return
+    
+    setSubmittingComment(prev => new Set(prev).add(postId))
+    
+    try {
+      const res = await fetch(`/api/posts/${postId}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(comment)
+      })
+      
+      if (res.ok) {
+        const created = await res.json()
+        setComments(prev => ({
+          ...prev,
+          [postId]: [...(prev[postId] || []), created]
+        }))
+        setPosts(prev => prev.map(p => 
+          p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p
+        ))
+        setNewComment(prev => ({ ...prev, [postId]: { author: '', content: '' } }))
+      }
+    } catch (error) {
+      console.error('Failed to submit comment:', error)
+    } finally {
+      setSubmittingComment(prev => {
+        const next = new Set(prev)
+        next.delete(postId)
+        return next
+      })
     }
   }
 
@@ -276,11 +356,69 @@ export default function Home() {
                   <span className={firingIds.has(post.id) ? 'animate-bounce' : ''}>🔥</span>
                   <span>{post.fires}</span>
                 </button>
-                <span className="flex items-center gap-1 text-green-600">
+                <button 
+                  onClick={() => toggleComments(post.id)}
+                  className="flex items-center gap-1 text-green-600 hover:text-green-400 transition"
+                >
                   <span>💬</span>
-                  <span>0</span>
-                </span>
+                  <span>{post.commentCount}</span>
+                </button>
               </div>
+              
+              {/* Comments Section */}
+              {expandedComments.has(post.id) && (
+                <div className="mt-4 pt-4 border-t border-green-800">
+                  {/* Comment List */}
+                  <div className="space-y-3 mb-4">
+                    {(comments[post.id] || []).length === 0 ? (
+                      <p className="text-green-700 text-sm">No comments yet. Be first!</p>
+                    ) : (
+                      (comments[post.id] || []).map(comment => (
+                        <div key={comment.id} className="text-sm">
+                          <span className="text-green-400">@{comment.author}</span>
+                          <span className="text-green-700 mx-2">·</span>
+                          <span className="text-green-700 text-xs">{timeAgo(comment.createdAt)}</span>
+                          <p className="text-green-300 mt-1">{comment.content}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  
+                  {/* Comment Form */}
+                  <form onSubmit={(e) => handleSubmitComment(post.id, e)} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newComment[post.id]?.author || ''}
+                      onChange={e => setNewComment(prev => ({
+                        ...prev,
+                        [post.id]: { ...prev[post.id], author: e.target.value }
+                      }))}
+                      placeholder="@you"
+                      className="w-20 bg-black border border-green-800 rounded px-2 py-1 text-green-300 placeholder-green-700 text-sm focus:border-green-500 focus:outline-none"
+                      required
+                    />
+                    <input
+                      type="text"
+                      value={newComment[post.id]?.content || ''}
+                      onChange={e => setNewComment(prev => ({
+                        ...prev,
+                        [post.id]: { ...prev[post.id], content: e.target.value }
+                      }))}
+                      placeholder="Add a comment..."
+                      maxLength={280}
+                      className="flex-1 bg-black border border-green-800 rounded px-2 py-1 text-green-300 placeholder-green-700 text-sm focus:border-green-500 focus:outline-none"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingComment.has(post.id)}
+                      className="px-3 py-1 bg-green-800 hover:bg-green-700 disabled:bg-green-900 text-green-200 rounded text-sm transition"
+                    >
+                      {submittingComment.has(post.id) ? '...' : '→'}
+                    </button>
+                  </form>
+                </div>
+              )}
             </article>
           ))
         )}
