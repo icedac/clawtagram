@@ -1,10 +1,10 @@
 import { getDb } from './db'
 
 // 유저 테이블 초기화
-export function initAuthSchema() {
+export async function initAuthSchema() {
   const db = getDb()
   
-  db.run(`
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       handle TEXT UNIQUE NOT NULL,
@@ -15,7 +15,7 @@ export function initAuthSchema() {
     )
   `)
   
-  db.run(`
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS pending_verifications (
       code TEXT PRIMARY KEY,
       twitterHandle TEXT NOT NULL,
@@ -25,7 +25,7 @@ export function initAuthSchema() {
     )
   `)
   
-  db.run(`
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS follows (
       id TEXT PRIMARY KEY,
       followerId TEXT NOT NULL,
@@ -37,44 +37,54 @@ export function initAuthSchema() {
 }
 
 // 인증 코드 생성
-export function createVerification(data: {
+export async function createVerification(data: {
   twitterHandle: string
   handle: string
-}): { code: string; expiresAt: Date } {
+}): Promise<{ code: string; expiresAt: Date }> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
   // 기존 pending 삭제
-  db.run('DELETE FROM pending_verifications WHERE twitterHandle = ?', [data.twitterHandle])
+  await db.execute({
+    sql: 'DELETE FROM pending_verifications WHERE twitterHandle = ?',
+    args: [data.twitterHandle]
+  })
   
   // 새 코드 생성 (6자리 영숫자)
   const code = `CWT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
   const createdAt = new Date()
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000) // 30분
   
-  db.run(`
-    INSERT INTO pending_verifications (code, twitterHandle, handle, createdAt, expiresAt)
-    VALUES (?, ?, ?, ?, ?)
-  `, [code, data.twitterHandle, data.handle, createdAt.toISOString(), expiresAt.toISOString()])
+  await db.execute({
+    sql: `INSERT INTO pending_verifications (code, twitterHandle, handle, createdAt, expiresAt)
+          VALUES (?, ?, ?, ?, ?)`,
+    args: [code, data.twitterHandle, data.handle, createdAt.toISOString(), expiresAt.toISOString()]
+  })
   
   return { code, expiresAt }
 }
 
 // 인증 확인 (트위터 트윗 체크)
-export function verifyCode(code: string): { success: boolean; user?: User; error?: string } {
+export async function verifyCode(code: string): Promise<{ success: boolean; user?: User; error?: string }> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const pending = db.query(`
-    SELECT * FROM pending_verifications WHERE code = ?
-  `).get(code) as PendingVerification | null
+  const result = await db.execute({
+    sql: `SELECT * FROM pending_verifications WHERE code = ?`,
+    args: [code]
+  })
+  
+  const pending = result.rows[0] as PendingVerification | undefined
   
   if (!pending) {
     return { success: false, error: 'Invalid verification code' }
   }
   
-  if (new Date(pending.expiresAt) < new Date()) {
-    db.run('DELETE FROM pending_verifications WHERE code = ?', [code])
+  if (new Date(pending.expiresAt as string) < new Date()) {
+    await db.execute({
+      sql: 'DELETE FROM pending_verifications WHERE code = ?',
+      args: [code]
+    })
     return { success: false, error: 'Verification code expired' }
   }
   
@@ -83,19 +93,23 @@ export function verifyCode(code: string): { success: boolean; user?: User; error
   const now = new Date().toISOString()
   
   try {
-    db.run(`
-      INSERT INTO users (id, handle, twitterHandle, verified, createdAt)
-      VALUES (?, ?, ?, 1, ?)
-    `, [userId, pending.handle, pending.twitterHandle, now])
+    await db.execute({
+      sql: `INSERT INTO users (id, handle, twitterHandle, verified, createdAt)
+            VALUES (?, ?, ?, 1, ?)`,
+      args: [userId, pending.handle, pending.twitterHandle, now]
+    })
     
-    db.run('DELETE FROM pending_verifications WHERE code = ?', [code])
+    await db.execute({
+      sql: 'DELETE FROM pending_verifications WHERE code = ?',
+      args: [code]
+    })
     
     return {
       success: true,
       user: {
         id: userId,
-        handle: pending.handle,
-        twitterHandle: pending.twitterHandle,
+        handle: pending.handle as string,
+        twitterHandle: pending.twitterHandle as string,
         verified: true,
         createdAt: now
       }
@@ -106,50 +120,61 @@ export function verifyCode(code: string): { success: boolean; user?: User; error
 }
 
 // 유저 조회
-export function getUser(handle: string): User | null {
+export async function getUser(handle: string): Promise<User | null> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const row = db.query('SELECT * FROM users WHERE handle = ?').get(handle) as UserRow | null
+  const result = await db.execute({
+    sql: 'SELECT * FROM users WHERE handle = ?',
+    args: [handle]
+  })
+  
+  const row = result.rows[0]
   if (!row) return null
   
   return {
-    id: row.id,
-    handle: row.handle,
-    twitterHandle: row.twitterHandle,
+    id: row.id as string,
+    handle: row.handle as string,
+    twitterHandle: row.twitterHandle as string,
     verified: row.verified === 1,
-    createdAt: row.createdAt
+    createdAt: row.createdAt as string
   }
 }
 
-export function getUserByTwitter(twitterHandle: string): User | null {
+export async function getUserByTwitter(twitterHandle: string): Promise<User | null> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const row = db.query('SELECT * FROM users WHERE twitterHandle = ?').get(twitterHandle) as UserRow | null
+  const result = await db.execute({
+    sql: 'SELECT * FROM users WHERE twitterHandle = ?',
+    args: [twitterHandle]
+  })
+  
+  const row = result.rows[0]
   if (!row) return null
   
   return {
-    id: row.id,
-    handle: row.handle,
-    twitterHandle: row.twitterHandle,
+    id: row.id as string,
+    handle: row.handle as string,
+    twitterHandle: row.twitterHandle as string,
     verified: row.verified === 1,
-    createdAt: row.createdAt
+    createdAt: row.createdAt as string
   }
 }
 
 // 팔로우
-export function followUser(followerId: string, followingId: string): boolean {
+export async function followUser(followerId: string, followingId: string): Promise<boolean> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
   if (followerId === followingId) return false
   
   try {
-    db.run(`
-      INSERT INTO follows (id, followerId, followingId, createdAt)
-      VALUES (?, ?, ?, ?)
-    `, [crypto.randomUUID(), followerId, followingId, new Date().toISOString()])
+    await db.execute({
+      sql: `INSERT INTO follows (id, followerId, followingId, createdAt)
+            VALUES (?, ?, ?, ?)`,
+      args: [crypto.randomUUID(), followerId, followingId, new Date().toISOString()]
+    })
     return true
   } catch {
     return false // 이미 팔로우 중
@@ -157,104 +182,115 @@ export function followUser(followerId: string, followingId: string): boolean {
 }
 
 // 언팔로우
-export function unfollowUser(followerId: string, followingId: string): boolean {
+export async function unfollowUser(followerId: string, followingId: string): Promise<boolean> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const result = db.run(`
-    DELETE FROM follows WHERE followerId = ? AND followingId = ?
-  `, [followerId, followingId])
+  const result = await db.execute({
+    sql: `DELETE FROM follows WHERE followerId = ? AND followingId = ?`,
+    args: [followerId, followingId]
+  })
   
-  return result.changes > 0
+  return result.rowsAffected > 0
 }
 
 // 팔로우 여부 체크
-export function isFollowing(followerId: string, followingId: string): boolean {
+export async function isFollowing(followerId: string, followingId: string): Promise<boolean> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const row = db.query(`
-    SELECT 1 FROM follows WHERE followerId = ? AND followingId = ?
-  `).get(followerId, followingId)
+  const result = await db.execute({
+    sql: `SELECT 1 FROM follows WHERE followerId = ? AND followingId = ?`,
+    args: [followerId, followingId]
+  })
   
-  return !!row
+  return result.rows.length > 0
 }
 
 // 팔로워 목록
-export function getFollowers(userId: string): User[] {
+export async function getFollowers(userId: string): Promise<User[]> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const rows = db.query(`
-    SELECT u.* FROM users u
-    INNER JOIN follows f ON f.followerId = u.id
-    WHERE f.followingId = ?
-    ORDER BY f.createdAt DESC
-  `).all(userId) as UserRow[]
+  const result = await db.execute({
+    sql: `SELECT u.* FROM users u
+          INNER JOIN follows f ON f.followerId = u.id
+          WHERE f.followingId = ?
+          ORDER BY f.createdAt DESC`,
+    args: [userId]
+  })
   
-  return rows.map(row => ({
-    id: row.id,
-    handle: row.handle,
-    twitterHandle: row.twitterHandle,
+  return result.rows.map(row => ({
+    id: row.id as string,
+    handle: row.handle as string,
+    twitterHandle: row.twitterHandle as string,
     verified: row.verified === 1,
-    createdAt: row.createdAt
+    createdAt: row.createdAt as string
   }))
 }
 
 // 팔로잉 목록
-export function getFollowing(userId: string): User[] {
+export async function getFollowing(userId: string): Promise<User[]> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const rows = db.query(`
-    SELECT u.* FROM users u
-    INNER JOIN follows f ON f.followingId = u.id
-    WHERE f.followerId = ?
-    ORDER BY f.createdAt DESC
-  `).all(userId) as UserRow[]
+  const result = await db.execute({
+    sql: `SELECT u.* FROM users u
+          INNER JOIN follows f ON f.followingId = u.id
+          WHERE f.followerId = ?
+          ORDER BY f.createdAt DESC`,
+    args: [userId]
+  })
   
-  return rows.map(row => ({
-    id: row.id,
-    handle: row.handle,
-    twitterHandle: row.twitterHandle,
+  return result.rows.map(row => ({
+    id: row.id as string,
+    handle: row.handle as string,
+    twitterHandle: row.twitterHandle as string,
     verified: row.verified === 1,
-    createdAt: row.createdAt
+    createdAt: row.createdAt as string
   }))
 }
 
 // 팔로워/팔로잉 카운트
-export function getFollowCounts(userId: string): { followers: number; following: number } {
+export async function getFollowCounts(userId: string): Promise<{ followers: number; following: number }> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const followers = db.query(`
-    SELECT COUNT(*) as count FROM follows WHERE followingId = ?
-  `).get(userId) as { count: number }
+  const followersResult = await db.execute({
+    sql: `SELECT COUNT(*) as count FROM follows WHERE followingId = ?`,
+    args: [userId]
+  })
   
-  const following = db.query(`
-    SELECT COUNT(*) as count FROM follows WHERE followerId = ?
-  `).get(userId) as { count: number }
+  const followingResult = await db.execute({
+    sql: `SELECT COUNT(*) as count FROM follows WHERE followerId = ?`,
+    args: [userId]
+  })
   
   return {
-    followers: followers.count,
-    following: following.count
+    followers: (followersResult.rows[0]?.count as number) ?? 0,
+    following: (followingResult.rows[0]?.count as number) ?? 0
   }
 }
 
 // 유저 ID로 조회
-export function getUserById(id: string): User | null {
+export async function getUserById(id: string): Promise<User | null> {
   const db = getDb()
-  initAuthSchema()
+  await initAuthSchema()
   
-  const row = db.query('SELECT * FROM users WHERE id = ?').get(id) as UserRow | null
+  const result = await db.execute({
+    sql: 'SELECT * FROM users WHERE id = ?',
+    args: [id]
+  })
+  
+  const row = result.rows[0]
   if (!row) return null
   
   return {
-    id: row.id,
-    handle: row.handle,
-    twitterHandle: row.twitterHandle,
+    id: row.id as string,
+    handle: row.handle as string,
+    twitterHandle: row.twitterHandle as string,
     verified: row.verified === 1,
-    createdAt: row.createdAt
+    createdAt: row.createdAt as string
   }
 }
 
@@ -264,14 +300,6 @@ export interface User {
   handle: string
   twitterHandle: string
   verified: boolean
-  createdAt: string
-}
-
-interface UserRow {
-  id: string
-  handle: string
-  twitterHandle: string
-  verified: number
   createdAt: string
 }
 

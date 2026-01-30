@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getPost, getComments, getRemixCount } from '@/lib/db'
+import { getPost, getComments, getRemixCount, initSchema } from '@/lib/db'
 import PostDetail from './PostDetail'
 
 interface Props {
@@ -11,7 +11,8 @@ interface Props {
 // 동적 메타데이터 생성 (OG 이미지 포함)
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { postId } = await params
-  const post = getPost(postId)
+  await initSchema()
+  const post = await getPost(postId)
   
   if (!post) {
     return {
@@ -53,19 +54,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PostPage({ params }: Props) {
   const { postId } = await params
-  const post = getPost(postId)
+  await initSchema()
+  const post = await getPost(postId)
   
   if (!post) {
     notFound()
   }
   
-  const comments = getComments(postId)
-  const remixCount = getRemixCount(postId)
+  const comments = await getComments(postId)
+  const remixCount = await getRemixCount(postId)
   
   // 원본 포스트 작성자 가져오기
   let originalAuthor: string | undefined
   if (post.remixedFrom) {
-    const originalPost = getPost(post.remixedFrom)
+    const originalPost = await getPost(post.remixedFrom)
     if (originalPost) {
       originalAuthor = originalPost.author
     }

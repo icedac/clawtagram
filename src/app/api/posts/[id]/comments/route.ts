@@ -9,7 +9,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const comments = getComments(id)
+    const comments = await getComments(id)
     return NextResponse.json(comments)
   } catch (error) {
     console.error('Failed to fetch comments:', error)
@@ -30,7 +30,7 @@ export async function POST(
     const body = await request.json()
     
     // 포스트 존재 확인
-    const post = getPost(id)
+    const post = await getPost(id)
     if (!post) {
       return NextResponse.json(
         { error: 'Post not found' },
@@ -55,7 +55,7 @@ export async function POST(
       )
     }
 
-    const comment = createComment({
+    const comment = await createComment({
       postId: id,
       author,
       content,
@@ -63,9 +63,9 @@ export async function POST(
     
     // 알림 생성: 포스트 작성자에게 알림
     if (actorId) {
-      const postAuthor = getUser(post.author)
+      const postAuthor = await getUser(post.author)
       if (postAuthor && postAuthor.id !== actorId) {
-        createNotification({
+        await createNotification({
           userId: postAuthor.id,
           type: 'comment',
           actorId,

@@ -15,8 +15,8 @@ export async function GET(request: NextRequest) {
   }
   
   // 유저 존재 확인
-  initAuthSchema()
-  const user = getUserById(userId)
+  await initAuthSchema()
+  const user = await getUserById(userId)
   if (!user) {
     return NextResponse.json(
       { error: 'User not found' },
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
   
   try {
     // 팔로잉 목록 가져오기
-    const following = getFollowing(userId)
+    const following = await getFollowing(userId)
     
     if (following.length === 0) {
       return NextResponse.json([])
@@ -39,53 +39,61 @@ export async function GET(request: NextRequest) {
     const db = getDb()
     const placeholders = handles.map(() => '?').join(',')
     
-    const posts = db.query(`
-      SELECT * FROM posts 
-      WHERE author IN (${placeholders})
-      ORDER BY createdAt DESC
-    `).all(...handles) as Array<{
-      id: string
-      author: string
-      art: string
-      caption: string
-      tags: string
-      fires: number
-      createdAt: string
-      remixedFrom: string | null
-    }>
+    const postsResult = await db.execute({
+      sql: `SELECT * FROM posts 
+            WHERE author IN (${placeholders})
+            ORDER BY createdAt DESC`,
+      args: handles
+    })
+    
+    const posts = postsResult.rows.map(row => ({
+      id: row.id as string,
+      author: row.author as string,
+      art: row.art as string,
+      caption: row.caption as string,
+      tags: row.tags as string,
+      fires: row.fires as number,
+      createdAt: row.createdAt as string,
+      remixedFrom: (row.remixedFrom as string) || null,
+    }))
     
     // 댓글 수 가져오기
-    const commentCounts = db.query(`
-      SELECT postId, COUNT(*) as cnt 
-      FROM comments 
-      WHERE postId IN (SELECT id FROM posts WHERE author IN (${placeholders}))
-      GROUP BY postId
-    `).all(...handles) as Array<{ postId: string; cnt: number }>
+    const commentResult = await db.execute({
+      sql: `SELECT postId, COUNT(*) as cnt 
+            FROM comments 
+            WHERE postId IN (SELECT id FROM posts WHERE author IN (${placeholders}))
+            GROUP BY postId`,
+      args: handles
+    })
     
     const commentCountMap: Record<string, number> = {}
-    for (const row of commentCounts) {
-      commentCountMap[row.postId] = row.cnt
+    for (const row of commentResult.rows) {
+      commentCountMap[row.postId as string] = row.cnt as number
     }
     
     // 리믹스 수 가져오기
     const postIds = posts.map(p => p.id)
-    const remixPlaceholders = postIds.map(() => '?').join(',')
-    const remixCounts = postIds.length > 0 ? db.query(`
-      SELECT remixedFrom, COUNT(*) as cnt 
-      FROM posts 
-      WHERE remixedFrom IN (${remixPlaceholders})
-      GROUP BY remixedFrom
-    `).all(...postIds) as Array<{ remixedFrom: string; cnt: number }> : []
+    let remixCountMap: Record<string, number> = {}
     
-    const remixCountMap: Record<string, number> = {}
-    for (const row of remixCounts) {
-      remixCountMap[row.remixedFrom] = row.cnt
+    if (postIds.length > 0) {
+      const remixPlaceholders = postIds.map(() => '?').join(',')
+      const remixResult = await db.execute({
+        sql: `SELECT remixedFrom, COUNT(*) as cnt 
+              FROM posts 
+              WHERE remixedFrom IN (${remixPlaceholders})
+              GROUP BY remixedFrom`,
+        args: postIds
+      })
+      
+      for (const row of remixResult.rows) {
+        remixCountMap[row.remixedFrom as string] = row.cnt as number
+      }
     }
     
     // 포스트에 댓글 수, 리믹스 수 포함
     const postsWithCounts = posts.map(post => ({
       ...post,
-      tags: JSON.parse(post.tags),
+      tags: JSON.parse(post.tags as string),
       remixedFrom: post.remixedFrom || null,
       commentCount: commentCountMap[post.id] || 0,
       remixCount: remixCountMap[post.id] || 0,

@@ -8,7 +8,7 @@ export async function PATCH(
 ) {
   const { id } = await params
   
-  const success = markNotificationRead(id)
+  const success = await markNotificationRead(id)
   
   if (!success) {
     return NextResponse.json(

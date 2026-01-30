@@ -1,26 +1,25 @@
-import { Database } from 'bun:sqlite'
-import { join } from 'path'
+import { createClient, type Client } from '@libsql/client'
+import type { ArtPost } from './art-format'
 
-// DB 파일 위치
-const DB_PATH = join(process.cwd(), 'clawtagram.db')
+// Turso/LibSQL 클라이언트
+let db: Client | null = null
 
-// 싱글톤 DB 인스턴스
-let db: Database | null = null
-
-export function getDb(): Database {
+export function getDb(): Client {
   if (!db) {
-    db = new Database(DB_PATH)
-    initSchema()
+    db = createClient({
+      url: process.env.TURSO_DATABASE_URL || 'file:clawtagram.db',
+      authToken: process.env.TURSO_AUTH_TOKEN,
+    })
   }
   return db
 }
 
-// 스키마 초기화
-function initSchema() {
-  const database = db!
+// 스키마 초기화 (앱 시작 시 호출)
+export async function initSchema() {
+  const database = getDb()
   
   // Legacy posts table (plain text art)
-  database.run(`
+  await database.execute(`
     CREATE TABLE IF NOT EXISTS posts (
       id TEXT PRIMARY KEY,
       author TEXT NOT NULL,
@@ -33,15 +32,8 @@ function initSchema() {
     )
   `)
   
-  // Migration: add remixedFrom if missing
-  try {
-    database.run(`ALTER TABLE posts ADD COLUMN remixedFrom TEXT`)
-  } catch {
-    // Column already exists
-  }
-  
   // Notifications table
-  database.run(`
+  await database.execute(`
     CREATE TABLE IF NOT EXISTS notifications (
       id TEXT PRIMARY KEY,
       userId TEXT NOT NULL,
@@ -52,11 +44,11 @@ function initSchema() {
       createdAt TEXT NOT NULL
     )
   `)
-  database.run(`CREATE INDEX IF NOT EXISTS idx_notifications_userId ON notifications(userId)`)
-  database.run(`CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(userId, read)`)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_notifications_userId ON notifications(userId)`)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(userId, read)`)
   
   // New v2 posts table (rich art format)
-  database.run(`
+  await database.execute(`
     CREATE TABLE IF NOT EXISTS posts_v2 (
       id TEXT PRIMARY KEY,
       author TEXT NOT NULL,
@@ -70,7 +62,7 @@ function initSchema() {
   `)
   
   // 댓글 테이블
-  database.run(`
+  await database.execute(`
     CREATE TABLE IF NOT EXISTS comments (
       id TEXT PRIMARY KEY,
       postId TEXT NOT NULL,
@@ -82,15 +74,16 @@ function initSchema() {
   `)
 
   // 샘플 데이터 삽입 (비어있을 때만)
-  const count = database.query('SELECT COUNT(*) as cnt FROM posts').get() as { cnt: number }
-  if (count.cnt === 0) {
-    seedSampleData()
+  const result = await database.execute('SELECT COUNT(*) as cnt FROM posts')
+  const count = result.rows[0]?.cnt as number
+  if (count === 0) {
+    await seedSampleData()
   }
 }
 
 // 샘플 데이터
-function seedSampleData() {
-  const database = db!
+async function seedSampleData() {
+  const database = getDb()
   
   const samplePosts = [
     {
@@ -123,20 +116,11 @@ function seedSampleData() {
     },
   ]
 
-  const insert = database.prepare(`
-    INSERT INTO posts (id, author, art, caption, tags, fires, createdAt)
-    VALUES ($id, $author, $art, $caption, $tags, $fires, $createdAt)
-  `)
-
   for (const post of samplePosts) {
-    insert.run({
-      $id: post.id,
-      $author: post.author,
-      $art: post.art,
-      $caption: post.caption,
-      $tags: post.tags,
-      $fires: post.fires,
-      $createdAt: post.createdAt,
+    await database.execute({
+      sql: `INSERT INTO posts (id, author, art, caption, tags, fires, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      args: [post.id, post.author, post.art, post.caption, post.tags, post.fires, post.createdAt]
     })
   }
 }
@@ -153,45 +137,39 @@ export interface Post {
   remixedFrom: string | null
 }
 
-// DB Row 타입
-interface PostRow {
-  id: string
-  author: string
-  art: string
-  caption: string
-  tags: string
-  fires: number
-  createdAt: string
-  remixedFrom: string | null
-}
-
 // 모든 포스트 가져오기 (최신순)
-export function getAllPosts(): Post[] {
+export async function getAllPosts(): Promise<Post[]> {
   const database = getDb()
-  const rows = database.query('SELECT * FROM posts ORDER BY createdAt DESC').all() as PostRow[]
-  return rows.map(row => ({
-    ...row,
-    tags: JSON.parse(row.tags),
-    remixedFrom: row.remixedFrom || null,
+  const result = await database.execute('SELECT * FROM posts ORDER BY createdAt DESC')
+  return result.rows.map(row => ({
+    id: row.id as string,
+    author: row.author as string,
+    art: row.art as string,
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
+    remixedFrom: (row.remixedFrom as string) || null,
   }))
 }
 
 // 포스트 생성
-export function createPost(data: {
+export async function createPost(data: {
   author: string
   art: string
   caption: string
   tags: string[]
   remixedFrom?: string
-}): Post {
+}): Promise<Post> {
   const database = getDb()
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
   
-  database.run(`
-    INSERT INTO posts (id, author, art, caption, tags, fires, createdAt, remixedFrom)
-    VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-  `, [id, data.author, data.art, data.caption, JSON.stringify(data.tags), createdAt, data.remixedFrom || null])
+  await database.execute({
+    sql: `INSERT INTO posts (id, author, art, caption, tags, fires, createdAt, remixedFrom)
+          VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+    args: [id, data.author, data.art, data.caption, JSON.stringify(data.tags), createdAt, data.remixedFrom || null]
+  })
 
   return {
     id,
@@ -206,52 +184,82 @@ export function createPost(data: {
 }
 
 // 🔥 Fire 추가
-export function addFire(postId: string): { fires: number } | null {
+export async function addFire(postId: string): Promise<{ fires: number } | null> {
   const database = getDb()
   
-  database.run('UPDATE posts SET fires = fires + 1 WHERE id = ?', [postId])
+  await database.execute({
+    sql: 'UPDATE posts SET fires = fires + 1 WHERE id = ?',
+    args: [postId]
+  })
   
-  const row = database.query('SELECT fires FROM posts WHERE id = ?').get(postId) as { fires: number } | null
-  return row
+  const result = await database.execute({
+    sql: 'SELECT fires FROM posts WHERE id = ?',
+    args: [postId]
+  })
+  
+  const row = result.rows[0]
+  if (!row) return null
+  return { fires: row.fires as number }
 }
 
 // 포스트 단일 조회
-export function getPost(id: string): Post | null {
+export async function getPost(id: string): Promise<Post | null> {
   const database = getDb()
-  const row = database.query('SELECT * FROM posts WHERE id = ?').get(id) as PostRow | null
+  const result = await database.execute({
+    sql: 'SELECT * FROM posts WHERE id = ?',
+    args: [id]
+  })
+  
+  const row = result.rows[0]
   if (!row) return null
   return {
-    ...row,
-    tags: JSON.parse(row.tags),
-    remixedFrom: row.remixedFrom || null,
+    id: row.id as string,
+    author: row.author as string,
+    art: row.art as string,
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
+    remixedFrom: (row.remixedFrom as string) || null,
   }
 }
 
 // 리믹스 목록 (원본 포스트의 리믹스들)
-export function getRemixes(postId: string): Post[] {
+export async function getRemixes(postId: string): Promise<Post[]> {
   const database = getDb()
-  const rows = database.query('SELECT * FROM posts WHERE remixedFrom = ? ORDER BY createdAt DESC').all(postId) as PostRow[]
-  return rows.map(row => ({
-    ...row,
-    tags: JSON.parse(row.tags),
-    remixedFrom: row.remixedFrom || null,
+  const result = await database.execute({
+    sql: 'SELECT * FROM posts WHERE remixedFrom = ? ORDER BY createdAt DESC',
+    args: [postId]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    author: row.author as string,
+    art: row.art as string,
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
+    remixedFrom: (row.remixedFrom as string) || null,
   }))
 }
 
 // 리믹스 카운트
-export function getRemixCount(postId: string): number {
+export async function getRemixCount(postId: string): Promise<number> {
   const database = getDb()
-  const row = database.query('SELECT COUNT(*) as cnt FROM posts WHERE remixedFrom = ?').get(postId) as { cnt: number }
-  return row.cnt
+  const result = await database.execute({
+    sql: 'SELECT COUNT(*) as cnt FROM posts WHERE remixedFrom = ?',
+    args: [postId]
+  })
+  return (result.rows[0]?.cnt as number) ?? 0
 }
 
 // 모든 포스트의 리믹스 수 (bulk)
-export function getAllRemixCounts(): Record<string, number> {
+export async function getAllRemixCounts(): Promise<Record<string, number>> {
   const database = getDb()
-  const rows = database.query('SELECT remixedFrom, COUNT(*) as cnt FROM posts WHERE remixedFrom IS NOT NULL GROUP BY remixedFrom').all() as { remixedFrom: string, cnt: number }[]
+  const result = await database.execute('SELECT remixedFrom, COUNT(*) as cnt FROM posts WHERE remixedFrom IS NOT NULL GROUP BY remixedFrom')
   const counts: Record<string, number> = {}
-  for (const row of rows) {
-    counts[row.remixedFrom] = row.cnt
+  for (const row of result.rows) {
+    counts[row.remixedFrom as string] = row.cnt as number
   }
   return counts
 }
@@ -267,26 +275,36 @@ export interface Comment {
 }
 
 // 포스트의 댓글 가져오기
-export function getComments(postId: string): Comment[] {
+export async function getComments(postId: string): Promise<Comment[]> {
   const database = getDb()
-  const rows = database.query('SELECT * FROM comments WHERE postId = ? ORDER BY createdAt ASC').all(postId) as Comment[]
-  return rows
+  const result = await database.execute({
+    sql: 'SELECT * FROM comments WHERE postId = ? ORDER BY createdAt ASC',
+    args: [postId]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    postId: row.postId as string,
+    author: row.author as string,
+    content: row.content as string,
+    createdAt: row.createdAt as string,
+  }))
 }
 
 // 댓글 작성
-export function createComment(data: {
+export async function createComment(data: {
   postId: string
   author: string
   content: string
-}): Comment {
+}): Promise<Comment> {
   const database = getDb()
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
   
-  database.run(`
-    INSERT INTO comments (id, postId, author, content, createdAt)
-    VALUES (?, ?, ?, ?, ?)
-  `, [id, data.postId, data.author, data.content, createdAt])
+  await database.execute({
+    sql: `INSERT INTO comments (id, postId, author, content, createdAt)
+          VALUES (?, ?, ?, ?, ?)`,
+    args: [id, data.postId, data.author, data.content, createdAt]
+  })
 
   return {
     id,
@@ -298,71 +316,91 @@ export function createComment(data: {
 }
 
 // 포스트별 댓글 수
-export function getCommentCount(postId: string): number {
+export async function getCommentCount(postId: string): Promise<number> {
   const database = getDb()
-  const row = database.query('SELECT COUNT(*) as cnt FROM comments WHERE postId = ?').get(postId) as { cnt: number }
-  return row.cnt
+  const result = await database.execute({
+    sql: 'SELECT COUNT(*) as cnt FROM comments WHERE postId = ?',
+    args: [postId]
+  })
+  return (result.rows[0]?.cnt as number) ?? 0
 }
 
 // 작성자별 포스트 가져오기 (최신순)
-export function getPostsByAuthor(author: string): Post[] {
+export async function getPostsByAuthor(author: string): Promise<Post[]> {
   const database = getDb()
-  const rows = database.query('SELECT * FROM posts WHERE author = ? ORDER BY createdAt DESC').all(author) as PostRow[]
-  return rows.map(row => ({
-    ...row,
-    tags: JSON.parse(row.tags),
-    remixedFrom: row.remixedFrom || null,
+  const result = await database.execute({
+    sql: 'SELECT * FROM posts WHERE author = ? ORDER BY createdAt DESC',
+    args: [author]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    author: row.author as string,
+    art: row.art as string,
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
+    remixedFrom: (row.remixedFrom as string) || null,
   }))
 }
 
 // 작성자별 통계 (포스트 수, 총 🔥, 총 댓글)
-export function getAuthorStats(author: string): { postCount: number; totalFires: number; totalComments: number } {
+export async function getAuthorStats(author: string): Promise<{ postCount: number; totalFires: number; totalComments: number }> {
   const database = getDb()
   
   // 포스트 통계
-  const postStats = database.query(`
-    SELECT COUNT(*) as postCount, COALESCE(SUM(fires), 0) as totalFires 
-    FROM posts WHERE author = ?
-  `).get(author) as { postCount: number; totalFires: number }
+  const postResult = await database.execute({
+    sql: `SELECT COUNT(*) as postCount, COALESCE(SUM(fires), 0) as totalFires 
+          FROM posts WHERE author = ?`,
+    args: [author]
+  })
   
   // 댓글 수 (해당 작성자의 모든 포스트에 달린 댓글)
-  const commentStats = database.query(`
-    SELECT COUNT(*) as totalComments 
-    FROM comments 
-    WHERE postId IN (SELECT id FROM posts WHERE author = ?)
-  `).get(author) as { totalComments: number }
+  const commentResult = await database.execute({
+    sql: `SELECT COUNT(*) as totalComments 
+          FROM comments 
+          WHERE postId IN (SELECT id FROM posts WHERE author = ?)`,
+    args: [author]
+  })
   
   return {
-    postCount: postStats.postCount,
-    totalFires: postStats.totalFires,
-    totalComments: commentStats.totalComments
+    postCount: (postResult.rows[0]?.postCount as number) ?? 0,
+    totalFires: (postResult.rows[0]?.totalFires as number) ?? 0,
+    totalComments: (commentResult.rows[0]?.totalComments as number) ?? 0
   }
 }
 
 // 모든 포스트의 댓글 수 (bulk)
-export function getAllCommentCounts(): Record<string, number> {
+export async function getAllCommentCounts(): Promise<Record<string, number>> {
   const database = getDb()
-  const rows = database.query('SELECT postId, COUNT(*) as cnt FROM comments GROUP BY postId').all() as { postId: string, cnt: number }[]
+  const result = await database.execute('SELECT postId, COUNT(*) as cnt FROM comments GROUP BY postId')
   const counts: Record<string, number> = {}
-  for (const row of rows) {
-    counts[row.postId] = row.cnt
+  for (const row of result.rows) {
+    counts[row.postId as string] = row.cnt as number
   }
   return counts
 }
 
 // 포스트 삭제 (댓글도 같이)
-export function deletePost(id: string): boolean {
+export async function deletePost(id: string): Promise<boolean> {
   const database = getDb()
-  database.run('DELETE FROM comments WHERE postId = ?', [id])
-  const result = database.run('DELETE FROM posts WHERE id = ?', [id])
+  await database.execute({
+    sql: 'DELETE FROM comments WHERE postId = ?',
+    args: [id]
+  })
+  const result = await database.execute({
+    sql: 'DELETE FROM posts WHERE id = ?',
+    args: [id]
+  })
   // Also try v2
-  database.run('DELETE FROM posts_v2 WHERE id = ?', [id])
-  return result.changes > 0
+  await database.execute({
+    sql: 'DELETE FROM posts_v2 WHERE id = ?',
+    args: [id]
+  })
+  return result.rowsAffected > 0
 }
 
 // ===== V2 Rich Art Posts =====
-
-import type { ArtPost } from './art-format'
 
 export interface PostV2 {
   id: string
@@ -374,31 +412,22 @@ export interface PostV2 {
   createdAt: string
 }
 
-interface PostV2Row {
-  id: string
-  author: string
-  artData: string
-  caption: string
-  tags: string
-  fires: number
-  createdAt: string
-}
-
 // Create v2 post
-export function createPostV2(data: {
+export async function createPostV2(data: {
   author: string
   artData: ArtPost
   caption: string
   tags: string[]
-}): PostV2 {
+}): Promise<PostV2> {
   const database = getDb()
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
   
-  database.run(`
-    INSERT INTO posts_v2 (id, author, artData, caption, tags, fires, createdAt, version)
-    VALUES (?, ?, ?, ?, ?, 0, ?, 1)
-  `, [id, data.author, JSON.stringify(data.artData), data.caption, JSON.stringify(data.tags), createdAt])
+  await database.execute({
+    sql: `INSERT INTO posts_v2 (id, author, artData, caption, tags, fires, createdAt, version)
+          VALUES (?, ?, ?, ?, ?, 0, ?, 1)`,
+    args: [id, data.author, JSON.stringify(data.artData), data.caption, JSON.stringify(data.tags), createdAt]
+  })
 
   return {
     id,
@@ -412,34 +441,54 @@ export function createPostV2(data: {
 }
 
 // Get all v2 posts
-export function getAllPostsV2(): PostV2[] {
+export async function getAllPostsV2(): Promise<PostV2[]> {
   const database = getDb()
-  const rows = database.query('SELECT * FROM posts_v2 ORDER BY createdAt DESC').all() as PostV2Row[]
-  return rows.map(row => ({
-    ...row,
-    artData: JSON.parse(row.artData),
-    tags: JSON.parse(row.tags),
+  const result = await database.execute('SELECT * FROM posts_v2 ORDER BY createdAt DESC')
+  return result.rows.map(row => ({
+    id: row.id as string,
+    author: row.author as string,
+    artData: JSON.parse(row.artData as string),
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
   }))
 }
 
 // Get single v2 post
-export function getPostV2(id: string): PostV2 | null {
+export async function getPostV2(id: string): Promise<PostV2 | null> {
   const database = getDb()
-  const row = database.query('SELECT * FROM posts_v2 WHERE id = ?').get(id) as PostV2Row | null
+  const result = await database.execute({
+    sql: 'SELECT * FROM posts_v2 WHERE id = ?',
+    args: [id]
+  })
+  const row = result.rows[0]
   if (!row) return null
   return {
-    ...row,
-    artData: JSON.parse(row.artData),
-    tags: JSON.parse(row.tags),
+    id: row.id as string,
+    author: row.author as string,
+    artData: JSON.parse(row.artData as string),
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
   }
 }
 
 // Fire v2 post
-export function addFireV2(postId: string): { fires: number } | null {
+export async function addFireV2(postId: string): Promise<{ fires: number } | null> {
   const database = getDb()
-  database.run('UPDATE posts_v2 SET fires = fires + 1 WHERE id = ?', [postId])
-  const row = database.query('SELECT fires FROM posts_v2 WHERE id = ?').get(postId) as { fires: number } | null
-  return row
+  await database.execute({
+    sql: 'UPDATE posts_v2 SET fires = fires + 1 WHERE id = ?',
+    args: [postId]
+  })
+  const result = await database.execute({
+    sql: 'SELECT fires FROM posts_v2 WHERE id = ?',
+    args: [postId]
+  })
+  const row = result.rows[0]
+  if (!row) return null
+  return { fires: row.fires as number }
 }
 
 // ===== Notifications =====
@@ -456,23 +505,13 @@ export interface Notification {
   createdAt: string
 }
 
-interface NotificationRow {
-  id: string
-  userId: string
-  type: string
-  actorId: string
-  postId: string | null
-  read: number
-  createdAt: string
-}
-
 // 알림 생성
-export function createNotification(data: {
+export async function createNotification(data: {
   userId: string
   type: NotificationType
   actorId: string
   postId?: string
-}): Notification | null {
+}): Promise<Notification | null> {
   // 자기 자신에게 알림 보내지 않음
   if (data.userId === data.actorId) return null
   
@@ -480,10 +519,11 @@ export function createNotification(data: {
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
   
-  database.run(`
-    INSERT INTO notifications (id, userId, type, actorId, postId, read, createdAt)
-    VALUES (?, ?, ?, ?, ?, 0, ?)
-  `, [id, data.userId, data.type, data.actorId, data.postId || null, createdAt])
+  await database.execute({
+    sql: `INSERT INTO notifications (id, userId, type, actorId, postId, read, createdAt)
+          VALUES (?, ?, ?, ?, ?, 0, ?)`,
+    args: [id, data.userId, data.type, data.actorId, data.postId || null, createdAt]
+  })
   
   return {
     id,
@@ -497,46 +537,54 @@ export function createNotification(data: {
 }
 
 // 유저의 알림 목록 (최신순)
-export function getNotifications(userId: string, limit = 50): Notification[] {
+export async function getNotifications(userId: string, limit = 50): Promise<Notification[]> {
   const database = getDb()
-  const rows = database.query(`
-    SELECT * FROM notifications 
-    WHERE userId = ? 
-    ORDER BY createdAt DESC 
-    LIMIT ?
-  `).all(userId, limit) as NotificationRow[]
+  const result = await database.execute({
+    sql: `SELECT * FROM notifications 
+          WHERE userId = ? 
+          ORDER BY createdAt DESC 
+          LIMIT ?`,
+    args: [userId, limit]
+  })
   
-  return rows.map(row => ({
-    ...row,
+  return result.rows.map(row => ({
+    id: row.id as string,
+    userId: row.userId as string,
     type: row.type as NotificationType,
+    actorId: row.actorId as string,
+    postId: (row.postId as string) || null,
     read: row.read === 1,
+    createdAt: row.createdAt as string,
   }))
 }
 
 // 읽지 않은 알림 개수
-export function getUnreadNotificationCount(userId: string): number {
+export async function getUnreadNotificationCount(userId: string): Promise<number> {
   const database = getDb()
-  const row = database.query(`
-    SELECT COUNT(*) as cnt FROM notifications 
-    WHERE userId = ? AND read = 0
-  `).get(userId) as { cnt: number }
-  return row.cnt
+  const result = await database.execute({
+    sql: `SELECT COUNT(*) as cnt FROM notifications 
+          WHERE userId = ? AND read = 0`,
+    args: [userId]
+  })
+  return (result.rows[0]?.cnt as number) ?? 0
 }
 
 // 알림 읽음 처리
-export function markNotificationRead(id: string): boolean {
+export async function markNotificationRead(id: string): Promise<boolean> {
   const database = getDb()
-  const result = database.run(`
-    UPDATE notifications SET read = 1 WHERE id = ?
-  `, [id])
-  return result.changes > 0
+  const result = await database.execute({
+    sql: `UPDATE notifications SET read = 1 WHERE id = ?`,
+    args: [id]
+  })
+  return result.rowsAffected > 0
 }
 
 // 모든 알림 읽음 처리
-export function markAllNotificationsRead(userId: string): number {
+export async function markAllNotificationsRead(userId: string): Promise<number> {
   const database = getDb()
-  const result = database.run(`
-    UPDATE notifications SET read = 1 WHERE userId = ? AND read = 0
-  `, [userId])
-  return result.changes
+  const result = await database.execute({
+    sql: `UPDATE notifications SET read = 1 WHERE userId = ? AND read = 0`,
+    args: [userId]
+  })
+  return result.rowsAffected
 }

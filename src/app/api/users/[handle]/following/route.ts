@@ -8,12 +8,12 @@ export async function GET(
 ) {
   const { handle } = await params
   
-  const user = getUser(handle)
+  const user = await getUser(handle)
   if (!user) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 })
   }
   
-  const following = getFollowing(user.id)
+  const following = await getFollowing(user.id)
   
   return NextResponse.json({
     user: {

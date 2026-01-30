@@ -11,7 +11,7 @@ export async function POST(
     const { id } = await params
     
     // 포스트 존재 확인
-    const post = getPost(id)
+    const post = await getPost(id)
     if (!post) {
       return NextResponse.json(
         { error: 'Post not found' },
@@ -19,7 +19,7 @@ export async function POST(
       )
     }
 
-    const result = addFire(id)
+    const result = await addFire(id)
     
     // 알림 생성: 포스트 작성자에게 알림 (actorId가 있는 경우)
     const body = await request.json().catch(() => ({}))
@@ -27,9 +27,9 @@ export async function POST(
     
     if (actorId) {
       // 포스트 작성자의 userId 찾기
-      const postAuthor = getUser(post.author)
+      const postAuthor = await getUser(post.author)
       if (postAuthor && postAuthor.id !== actorId) {
-        createNotification({
+        await createNotification({
           userId: postAuthor.id,
           type: 'fire',
           actorId,

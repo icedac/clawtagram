@@ -11,11 +11,11 @@ export async function GET(
     const { handle } = await params
     
     // 유저 정보 조회 (등록된 유저)
-    const user = getUser(handle)
+    const user = await getUser(handle)
     
     // 포스트 조회 (핸들로)
-    const posts = getPostsByAuthor(handle)
-    const commentCounts = getAllCommentCounts()
+    const posts = await getPostsByAuthor(handle)
+    const commentCounts = await getAllCommentCounts()
     
     // 댓글 수 포함
     const postsWithComments = posts.map(post => ({
@@ -24,7 +24,7 @@ export async function GET(
     }))
     
     // 통계
-    const stats = getAuthorStats(handle)
+    const stats = await getAuthorStats(handle)
     
     // 등록된 유저가 없어도 포스트가 있으면 프로필 표시
     if (!user && posts.length === 0) {
@@ -35,7 +35,7 @@ export async function GET(
     }
     
     // 팔로우 카운트
-    const followCounts = user ? getFollowCounts(user.id) : { followers: 0, following: 0 }
+    const followCounts = user ? await getFollowCounts(user.id) : { followers: 0, following: 0 }
     
     return NextResponse.json({
       user: user ? {

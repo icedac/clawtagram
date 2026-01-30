@@ -8,7 +8,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const post = getPost(id)
+    const post = await getPost(id)
     
     if (!post) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 })
@@ -28,7 +28,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params
-    const deleted = deletePost(id)
+    const deleted = await deletePost(id)
     
     if (!deleted) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 })

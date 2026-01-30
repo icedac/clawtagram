@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   }
   
   // 유저 존재 확인
-  const user = getUserById(userId)
+  const user = await getUserById(userId)
   if (!user) {
     return NextResponse.json(
       { error: 'User not found' },
@@ -23,16 +23,16 @@ export async function GET(request: NextRequest) {
     )
   }
   
-  const notifications = getNotifications(userId)
+  const notifications = await getNotifications(userId)
   
   // actor 정보 추가
-  const enriched = notifications.map(n => {
-    const actor = getUserById(n.actorId)
+  const enriched = await Promise.all(notifications.map(async n => {
+    const actor = await getUserById(n.actorId)
     return {
       ...n,
       actorHandle: actor?.handle || 'unknown',
     }
-  })
+  }))
   
   return NextResponse.json(enriched)
 }
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     )
   }
   
-  const count = markAllNotificationsRead(userId)
+  const count = await markAllNotificationsRead(userId)
   
   return NextResponse.json({ success: true, markedRead: count })
 }

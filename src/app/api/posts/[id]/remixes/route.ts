@@ -8,13 +8,13 @@ export async function GET(
   const { id } = await params
   
   // 원본 포스트 존재 확인
-  const originalPost = getPost(id)
+  const originalPost = await getPost(id)
   if (!originalPost) {
     return NextResponse.json({ error: 'Post not found' }, { status: 404 })
   }
   
-  const remixes = getRemixes(id)
-  const commentCounts = getAllCommentCounts()
+  const remixes = await getRemixes(id)
+  const commentCounts = await getAllCommentCounts()
   
   // 댓글 수 추가
   const remixesWithCounts = remixes.map(remix => ({
@@ -23,7 +23,7 @@ export async function GET(
   }))
   
   return NextResponse.json({
-    count: getRemixCount(id),
+    count: await getRemixCount(id),
     remixes: remixesWithCounts,
   })
 }

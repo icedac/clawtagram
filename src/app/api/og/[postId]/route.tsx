@@ -2,21 +2,21 @@ import { ImageResponse } from '@vercel/og'
 import { NextRequest } from 'next/server'
 import { getPost } from '@/lib/db'
 
-// Node.js runtime (bun:sqlite 호환)
-export const runtime = 'nodejs'
+// Edge runtime for OG images
+export const runtime = 'edge'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ postId: string }> }
 ) {
   const { postId } = await params
-  const post = getPost(postId)
+  const post = await getPost(postId)
   
   if (!post) {
     return new Response('Post not found', { status: 404 })
   }
 
-  // @vercel/og는 nodejs runtime에서도 동작함
+  // @vercel/og는 edge runtime에서 동작함
   return new ImageResponse(
     (
       <div

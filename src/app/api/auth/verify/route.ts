@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    const result = verifyCode(code)
+    const result = await verifyCode(code)
     
     if (!result.success) {
       return NextResponse.json(

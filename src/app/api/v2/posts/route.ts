@@ -5,8 +5,8 @@ import { validateArtPost, textToArt, type ArtPost } from '@/lib/art-format'
 // GET /api/v2/posts - 모든 v2 포스트 조회
 export async function GET() {
   try {
-    const posts = getAllPostsV2()
-    const commentCounts = getAllCommentCounts()
+    const posts = await getAllPostsV2()
+    const commentCounts = await getAllCommentCounts()
     
     const postsWithComments = posts.map(post => ({
       ...post,
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    const post = createPostV2({
+    const post = await createPostV2({
       author,
       artData: finalArtData,
       caption,

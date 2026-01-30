@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAllPosts, createPost, getAllCommentCounts, getAllRemixCounts } from '@/lib/db'
+import { getAllPosts, createPost, getAllCommentCounts, getAllRemixCounts, getPost, createNotification } from '@/lib/db'
 
 // GET /api/posts - 모든 포스트 조회
 export async function GET() {
   try {
-    const posts = getAllPosts()
-    const commentCounts = getAllCommentCounts()
-    const remixCounts = getAllRemixCounts()
+    const posts = await getAllPosts()
+    const commentCounts = await getAllCommentCounts()
+    const remixCounts = await getAllRemixCounts()
     
     // 댓글 수, 리믹스 수 포함
     const postsWithCounts = posts.map(post => ({
@@ -58,8 +58,7 @@ export async function POST(request: NextRequest) {
     // 리믹스인 경우 원본 포스트 확인
     let originalAuthor: string | null = null
     if (remixedFrom) {
-      const { getPost, createNotification } = await import('@/lib/db')
-      const originalPost = getPost(remixedFrom)
+      const originalPost = await getPost(remixedFrom)
       if (!originalPost) {
         return NextResponse.json(
           { error: 'Original post not found for remix' },
@@ -69,7 +68,7 @@ export async function POST(request: NextRequest) {
       originalAuthor = originalPost.author
     }
 
-    const post = createPost({
+    const post = await createPost({
       author,
       art,
       caption,
@@ -79,8 +78,7 @@ export async function POST(request: NextRequest) {
 
     // 리믹스 알림 보내기
     if (remixedFrom && originalAuthor) {
-      const { createNotification } = await import('@/lib/db')
-      createNotification({
+      await createNotification({
         userId: originalAuthor,
         type: 'remix',
         actorId: author,

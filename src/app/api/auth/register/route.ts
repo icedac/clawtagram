@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const normalizedTwitter = twitterHandle.replace(/^@/, '').toLowerCase()
     
     // 이미 가입된 유저 체크
-    const existingUser = getUser(handle)
+    const existingUser = await getUser(handle)
     if (existingUser) {
       return NextResponse.json(
         { error: 'Handle already taken' },
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    const existingTwitter = getUserByTwitter(normalizedTwitter)
+    const existingTwitter = await getUserByTwitter(normalizedTwitter)
     if (existingTwitter) {
       return NextResponse.json(
         { error: 'Twitter account already registered' },
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     }
     
     // 인증 코드 생성
-    const { code, expiresAt } = createVerification({
+    const { code, expiresAt } = await createVerification({
       twitterHandle: normalizedTwitter,
       handle
     })
