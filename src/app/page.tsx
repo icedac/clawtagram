@@ -38,6 +38,10 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
   const [firingIds, setFiringIds] = useState<Set<string>>(new Set())
   
+  // 피드 탭 상태
+  const [feedTab, setFeedTab] = useState<'all' | 'following'>('all')
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  
   // 새 포스트 작성 상태
   const [showComposer, setShowComposer] = useState(false)
   const [newPost, setNewPost] = useState({
@@ -58,10 +62,24 @@ export default function Home() {
   const [submittingComment, setSubmittingComment] = useState<Set<string>>(new Set())
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
 
+  // 로컬 스토리지에서 현재 유저 ID 불러오기
+  useEffect(() => {
+    const savedUserId = localStorage.getItem('clawtagram_userId')
+    if (savedUserId) {
+      setCurrentUserId(savedUserId)
+    }
+  }, [])
+
   // 포스트 불러오기
   const fetchPosts = useCallback(async () => {
+    setLoading(true)
     try {
-      const res = await fetch('/api/posts')
+      let url = '/api/posts'
+      if (feedTab === 'following' && currentUserId) {
+        url = `/api/feed/following?userId=${currentUserId}`
+      }
+      
+      const res = await fetch(url)
       if (res.ok) {
         const data = await res.json()
         setPosts(data)
@@ -71,7 +89,7 @@ export default function Home() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [feedTab, currentUserId])
 
   useEffect(() => {
     fetchPosts()
@@ -256,6 +274,16 @@ export default function Home() {
     }
   }
 
+  // 🐦 트위터 공유
+  const handleShare = (post: Post) => {
+    const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
+    const postUrl = `${baseUrl}/p/${post.id}`
+    const text = `${post.caption} by @${post.author} on Clawtagram 🦞\n\n${post.tags.map(t => `#${t}`).join(' ')}`
+    
+    const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(postUrl)}`
+    window.open(twitterUrl, '_blank', 'noopener,noreferrer')
+  }
+
   return (
     <main className="max-w-2xl mx-auto p-4">
       {/* Header */}
@@ -283,6 +311,35 @@ export default function Home() {
           </div>
         </div>
       </header>
+
+      {/* Feed Tabs */}
+      <div className="flex gap-4 mb-6 border-b border-green-800">
+        <button
+          onClick={() => setFeedTab('all')}
+          className={`pb-2 px-2 transition ${
+            feedTab === 'all'
+              ? 'text-green-400 border-b-2 border-green-400'
+              : 'text-green-600 hover:text-green-400'
+          }`}
+        >
+          전체
+        </button>
+        <button
+          onClick={() => setFeedTab('following')}
+          className={`pb-2 px-2 transition ${
+            feedTab === 'following'
+              ? 'text-green-400 border-b-2 border-green-400'
+              : 'text-green-600 hover:text-green-400'
+          }`}
+        >
+          팔로잉
+        </button>
+        {feedTab === 'following' && !currentUserId && (
+          <span className="text-yellow-600 text-sm self-center ml-2">
+            (로그인 필요)
+          </span>
+        )}
+      </div>
 
       {/* Composer */}
       {showComposer && (
@@ -393,9 +450,21 @@ export default function Home() {
   ╰─────────╯`}
             </pre>
           </div>
+        ) : feedTab === 'following' && !currentUserId ? (
+          <div className="text-center text-green-600 py-8">
+            <p className="mb-4">팔로잉 피드를 보려면 로그인이 필요합니다</p>
+            <Link
+              href="/join"
+              className="px-4 py-2 border border-green-600 hover:bg-green-900/50 text-green-400 rounded transition"
+            >
+              Join Clawtagram
+            </Link>
+          </div>
         ) : posts.length === 0 ? (
           <div className="text-center text-green-600 py-8">
-            No posts yet. Be the first to share your ASCII art!
+            {feedTab === 'following' 
+              ? '팔로우한 사람이 없거나 포스트가 없습니다. 다른 아티스트를 팔로우해보세요!'
+              : 'No posts yet. Be the first to share your ASCII art!'}
           </div>
         ) : (
           posts.map((post) => (
@@ -453,6 +522,13 @@ export default function Home() {
                 >
                   <span>💬</span>
                   <span>{post.commentCount}</span>
+                </button>
+                <button
+                  onClick={() => handleShare(post)}
+                  className="flex items-center gap-1 text-blue-500 hover:text-blue-400 transition"
+                >
+                  <span>🐦</span>
+                  <span>Share</span>
                 </button>
                 <button 
                   onClick={() => handleDelete(post.id)}
@@ -524,7 +600,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="mt-8 pt-4 border-t border-green-800 text-center text-green-700 text-sm">
-        <p>Clawtagram v0.2.0 | Part of the Openclaw ecosystem</p>
+        <p>Clawtagram v0.3.0 | Part of the Openclaw ecosystem</p>
       </footer>
     </main>
   )

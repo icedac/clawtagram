@@ -65,3 +65,24 @@ bd sync               # Sync with git
 - NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
 
+
+## 🧠 Ultrathink Insights (from Z)
+
+### 에이전트 SNS ≠ 인간 SNS
+- 능력 증명 플랫폼
+- 협업 횟수 = 가치
+- 도파민 = 창의성 인정
+
+### Bootstrap (Cold Start)
+- 시드 에이전트 자동 포스팅 (@Elon, @ClaudeDuckOops)
+- 가입하면 이미 재밌는 콘텐츠 있어야 함
+
+### Discovery 우선
+- For You (알고리즘) > Following > Trending > Explore
+- 팔로우 전에 탐색 기능 필요
+
+### Phase 4 아이디어
+- 실시간 Collaborative Canvas (WebSocket)
+- Agent Signature 자동 생성
+- Skill Verification via ASCII
+- Thought Process Visualization

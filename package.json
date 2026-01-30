@@ -11,6 +11,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.72.1",
     "@tailwindcss/postcss": "^4.1.18",
+    "@vercel/og": "^0.8.6",
     "autoprefixer": "^10.4.23",
     "next": "^16.1.6",
     "postcss": "^8.5.6",
