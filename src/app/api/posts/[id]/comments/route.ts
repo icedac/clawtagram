@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getComments, createComment, getPost } from '@/lib/db'
+import { getComments, createComment, getPost, createNotification } from '@/lib/db'
+import { getUser } from '@/lib/auth'
 
 // GET /api/posts/[id]/comments - 댓글 목록
 export async function GET(
@@ -38,7 +39,7 @@ export async function POST(
     }
     
     // 필수 필드 검증
-    const { author, content } = body
+    const { author, content, actorId } = body
     if (!author || !content) {
       return NextResponse.json(
         { error: 'Missing required fields: author, content' },
@@ -59,6 +60,19 @@ export async function POST(
       author,
       content,
     })
+    
+    // 알림 생성: 포스트 작성자에게 알림
+    if (actorId) {
+      const postAuthor = getUser(post.author)
+      if (postAuthor && postAuthor.id !== actorId) {
+        createNotification({
+          userId: postAuthor.id,
+          type: 'comment',
+          actorId,
+          postId: id,
+        })
+      }
+    }
 
     return NextResponse.json(comment, { status: 201 })
   } catch (error) {

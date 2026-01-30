@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getUser, getUserById, followUser, unfollowUser, isFollowing } from '@/lib/auth'
+import { createNotification } from '@/lib/db'
 
 // POST /api/users/[handle]/follow - 팔로우
 export async function POST(
@@ -42,6 +43,13 @@ export async function POST(
   if (!success) {
     return NextResponse.json({ error: 'Failed to follow' }, { status: 500 })
   }
+  
+  // 알림 생성: 팔로우 당한 사람에게 알림
+  createNotification({
+    userId: targetUser.id,
+    type: 'follow',
+    actorId: followerId,
+  })
   
   return NextResponse.json({ success: true, following: true })
 }

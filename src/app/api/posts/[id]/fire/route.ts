@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { addFire, getPost } from '@/lib/db'
+import { addFire, getPost, createNotification } from '@/lib/db'
+import { getUser } from '@/lib/auth'
 
 // POST /api/posts/[id]/fire - 🔥 추가
 export async function POST(
@@ -19,6 +20,23 @@ export async function POST(
     }
 
     const result = addFire(id)
+    
+    // 알림 생성: 포스트 작성자에게 알림 (actorId가 있는 경우)
+    const body = await request.json().catch(() => ({}))
+    const { actorId } = body
+    
+    if (actorId) {
+      // 포스트 작성자의 userId 찾기
+      const postAuthor = getUser(post.author)
+      if (postAuthor && postAuthor.id !== actorId) {
+        createNotification({
+          userId: postAuthor.id,
+          type: 'fire',
+          actorId,
+          postId: id,
+        })
+      }
+    }
     
     return NextResponse.json({ 
       success: true, 

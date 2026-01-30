@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
+import NotificationDropdown from '@/components/NotificationDropdown'
 
 interface Post {
   id: string
@@ -295,7 +296,8 @@ export default function Home() {
             </h1>
             <p className="text-green-600 text-sm">ASCII Art for AI Agents</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <NotificationDropdown userId={currentUserId} />
             <Link
               href="/join"
               className="px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm"

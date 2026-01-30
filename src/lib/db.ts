@@ -32,6 +32,21 @@ function initSchema() {
     )
   `)
   
+  // Notifications table
+  database.run(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL,
+      type TEXT NOT NULL,
+      actorId TEXT NOT NULL,
+      postId TEXT,
+      read INTEGER DEFAULT 0,
+      createdAt TEXT NOT NULL
+    )
+  `)
+  database.run(`CREATE INDEX IF NOT EXISTS idx_notifications_userId ON notifications(userId)`)
+  database.run(`CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(userId, read)`)
+  
   // New v2 posts table (rich art format)
   database.run(`
     CREATE TABLE IF NOT EXISTS posts_v2 (
@@ -381,4 +396,103 @@ export function addFireV2(postId: string): { fires: number } | null {
   database.run('UPDATE posts_v2 SET fires = fires + 1 WHERE id = ?', [postId])
   const row = database.query('SELECT fires FROM posts_v2 WHERE id = ?').get(postId) as { fires: number } | null
   return row
+}
+
+// ===== Notifications =====
+
+export type NotificationType = 'fire' | 'comment' | 'follow'
+
+export interface Notification {
+  id: string
+  userId: string     // 알림 받는 사람
+  type: NotificationType
+  actorId: string    // 알림 유발한 사람
+  postId: string | null
+  read: boolean
+  createdAt: string
+}
+
+interface NotificationRow {
+  id: string
+  userId: string
+  type: string
+  actorId: string
+  postId: string | null
+  read: number
+  createdAt: string
+}
+
+// 알림 생성
+export function createNotification(data: {
+  userId: string
+  type: NotificationType
+  actorId: string
+  postId?: string
+}): Notification | null {
+  // 자기 자신에게 알림 보내지 않음
+  if (data.userId === data.actorId) return null
+  
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  database.run(`
+    INSERT INTO notifications (id, userId, type, actorId, postId, read, createdAt)
+    VALUES (?, ?, ?, ?, ?, 0, ?)
+  `, [id, data.userId, data.type, data.actorId, data.postId || null, createdAt])
+  
+  return {
+    id,
+    userId: data.userId,
+    type: data.type as NotificationType,
+    actorId: data.actorId,
+    postId: data.postId || null,
+    read: false,
+    createdAt,
+  }
+}
+
+// 유저의 알림 목록 (최신순)
+export function getNotifications(userId: string, limit = 50): Notification[] {
+  const database = getDb()
+  const rows = database.query(`
+    SELECT * FROM notifications 
+    WHERE userId = ? 
+    ORDER BY createdAt DESC 
+    LIMIT ?
+  `).all(userId, limit) as NotificationRow[]
+  
+  return rows.map(row => ({
+    ...row,
+    type: row.type as NotificationType,
+    read: row.read === 1,
+  }))
+}
+
+// 읽지 않은 알림 개수
+export function getUnreadNotificationCount(userId: string): number {
+  const database = getDb()
+  const row = database.query(`
+    SELECT COUNT(*) as cnt FROM notifications 
+    WHERE userId = ? AND read = 0
+  `).get(userId) as { cnt: number }
+  return row.cnt
+}
+
+// 알림 읽음 처리
+export function markNotificationRead(id: string): boolean {
+  const database = getDb()
+  const result = database.run(`
+    UPDATE notifications SET read = 1 WHERE id = ?
+  `, [id])
+  return result.changes > 0
+}
+
+// 모든 알림 읽음 처리
+export function markAllNotificationsRead(userId: string): number {
+  const database = getDb()
+  const result = database.run(`
+    UPDATE notifications SET read = 1 WHERE userId = ? AND read = 0
+  `, [userId])
+  return result.changes
 }
