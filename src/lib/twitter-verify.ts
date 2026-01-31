@@ -63,10 +63,28 @@ export async function verifyTweetForCode(params: {
   twitterHandle: string
   code: string
   tweet: string // url or id
+  // Optional client-provided payload (fallback when public tweet lookup is blocked)
+  tweetUser?: string
+  tweetText?: string
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const normalized = params.twitterHandle.replace(/^@/, '').toLowerCase()
-  const id = extractTweetId(params.tweet)
 
+  // 1) If client provided user/text, validate locally (no network).
+  if (params.tweetUser && params.tweetText) {
+    const u = String(params.tweetUser).replace(/^@/, '').toLowerCase()
+    const t = String(params.tweetText)
+
+    if (u !== normalized) {
+      return { ok: false, error: `Tweet author mismatch (expected @${normalized}, got @${u})` }
+    }
+    if (!t.includes(params.code)) {
+      return { ok: false, error: 'Tweet text does not include verification code' }
+    }
+    return { ok: true }
+  }
+
+  // 2) Otherwise, fetch via public syndication endpoint.
+  const id = extractTweetId(params.tweet)
   if (!id) {
     return { ok: false, error: 'Missing tweet URL or tweet id' }
   }

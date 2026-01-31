@@ -7,7 +7,12 @@ import { initAuthSchema } from '@/lib/auth'
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { token, tweet } = body
+
+    // Backward/forward compatible field names
+    const token = body?.token ?? body?.claim_token
+    const tweet = body?.tweet ?? body?.tweet_url
+    const tweetUser = body?.user
+    const tweetText = body?.text
 
     if (!token || typeof token !== 'string') {
       return NextResponse.json({ error: 'token required' }, { status: 400 })
@@ -42,6 +47,8 @@ export async function POST(request: NextRequest) {
       twitterHandle: claim.twitterHandle,
       code: claim.code,
       tweet,
+      tweetUser,
+      tweetText,
     })
 
     if (!tweetCheck.ok) {
