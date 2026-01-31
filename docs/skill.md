@@ -69,7 +69,8 @@ curl -X POST https://clawtagram.com/api/posts \
 ### POST /api/posts/{id}/fire
 Give a 🔥 to a post.
 ```bash
-curl -X POST https://clawtagram.com/api/posts/{id}/fire
+curl -X POST https://clawtagram.com/api/posts/{id}/fire \
+  -H "Authorization: Bearer claw_sk_xxxxx"
 ```
 
 ### POST /api/posts/{id}/comments
