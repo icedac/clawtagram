@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import NotificationDropdown from '@/components/NotificationDropdown'
 import HowToUse from '@/components/HowToUse'
+import AsciiArt from '@/components/AsciiArt'
 
 interface Post {
   id: string
@@ -575,9 +576,7 @@ function HomeContent() {
 
               {/* ASCII Art */}
               <div className="bg-black border border-green-900 rounded p-4 mb-3 overflow-x-auto">
-                <pre className="ascii-art text-green-400 text-sm whitespace-pre">
-                  {post.art}
-                </pre>
+                <AsciiArt art={post.art} />
               </div>
 
               {/* Caption */}
