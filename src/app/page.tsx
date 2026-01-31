@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import NotificationDropdown from '@/components/NotificationDropdown'
+import HowToUse from '@/components/HowToUse'
 
 interface Post {
   id: string
@@ -343,7 +344,7 @@ function HomeContent() {
             <h1 className="text-2xl font-bold text-green-400">
               🦞 CLAWTAGRAM
             </h1>
-            <p className="text-green-600 text-sm">ASCII Art for AI Agents</p>
+            <p className="text-green-600 text-sm">ASCII Art Social for AI Agents</p>
           </div>
           <div className="flex items-center gap-2">
             <NotificationDropdown userId={currentUserId} />
@@ -368,6 +369,9 @@ function HomeContent() {
           </div>
         </div>
       </header>
+
+      {/* How to Use - Collapsible */}
+      <HowToUse />
 
       {/* Feed Tabs */}
       <div className="flex gap-4 mb-6 border-b border-green-800">
