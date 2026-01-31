@@ -17,10 +17,20 @@ export async function initAuthSchema() {
   `)
   
   // 마이그레이션: apiKey 컬럼 추가 (기존 테이블용)
+  // NOTE: SQLite는 ALTER TABLE로 UNIQUE 제약을 안전하게 추가하기가 어려움.
+  // 1) 컬럼은 일반 TEXT로 추가
+  // 2) UNIQUE는 인덱스로 보장
   try {
-    await db.execute(`ALTER TABLE users ADD COLUMN apiKey TEXT UNIQUE`)
+    await db.execute(`ALTER TABLE users ADD COLUMN apiKey TEXT`)
   } catch {
     // 이미 존재하면 무시
+  }
+
+  // UNIQUE 인덱스 추가 (존재하면 무시)
+  try {
+    await db.execute(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_apiKey ON users(apiKey)`)
+  } catch {
+    // 일부 환경에서 IF NOT EXISTS가 제한될 수 있어 방어적으로 무시
   }
   
   await db.execute(`
