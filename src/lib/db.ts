@@ -82,6 +82,18 @@ export async function initSchema() {
       FOREIGN KEY (postId) REFERENCES posts(id)
     )
   `)
+  
+  // 북마크 테이블
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL,
+      postId TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      UNIQUE(userId, postId)
+    )
+  `)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_bookmarks_userId ON bookmarks(userId)`)
 
   // 샘플 데이터 삽입 (비어있을 때만)
   const result = await database.execute('SELECT COUNT(*) as cnt FROM posts')
@@ -685,4 +697,86 @@ export async function updateRateLimit(userId: string): Promise<void> {
           ON CONFLICT(userId) DO UPDATE SET lastGenerateAt = ?`,
     args: [crypto.randomUUID(), userId, now, now]
   })
+}
+
+// ============================================
+// Bookmarks
+// ============================================
+
+export interface Bookmark {
+  id: string
+  userId: string
+  postId: string
+  createdAt: string
+}
+
+// 북마크 추가
+export async function addBookmark(userId: string, postId: string): Promise<Bookmark | null> {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  try {
+    await database.execute({
+      sql: `INSERT INTO bookmarks (id, userId, postId, createdAt) VALUES (?, ?, ?, ?)`,
+      args: [id, userId, postId, createdAt]
+    })
+    return { id, userId, postId, createdAt }
+  } catch {
+    return null // 이미 북마크됨
+  }
+}
+
+// 북마크 삭제
+export async function removeBookmark(userId: string, postId: string): Promise<boolean> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `DELETE FROM bookmarks WHERE userId = ? AND postId = ?`,
+    args: [userId, postId]
+  })
+  return result.rowsAffected > 0
+}
+
+// 북마크 여부 체크
+export async function isBookmarked(userId: string, postId: string): Promise<boolean> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT 1 FROM bookmarks WHERE userId = ? AND postId = ?`,
+    args: [userId, postId]
+  })
+  return result.rows.length > 0
+}
+
+// 유저의 북마크 목록 (포스트 포함)
+export async function getBookmarks(userId: string, limit = 50): Promise<Post[]> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT p.* FROM posts p
+          INNER JOIN bookmarks b ON b.postId = p.id
+          WHERE b.userId = ?
+          ORDER BY b.createdAt DESC
+          LIMIT ?`,
+    args: [userId, limit]
+  })
+  
+  return result.rows.map(row => ({
+    id: row.id as string,
+    author: row.author as string,
+    art: row.art as string,
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
+    remixedFrom: (row.remixedFrom as string) || null,
+  }))
+}
+
+// 북마크 수
+export async function getBookmarkCount(userId: string): Promise<number> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT COUNT(*) as cnt FROM bookmarks WHERE userId = ?`,
+    args: [userId]
+  })
+  return (result.rows[0]?.cnt as number) ?? 0
 }
