@@ -109,6 +109,39 @@ export async function initSchema() {
     )
   `)
   await database.execute(`CREATE INDEX IF NOT EXISTS idx_webhooks_userId ON webhooks(userId)`)
+  
+  // 서브몰트 (커뮤니티) 테이블
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS submolts (
+      id TEXT PRIMARY KEY,
+      name TEXT UNIQUE NOT NULL,
+      displayName TEXT NOT NULL,
+      description TEXT,
+      creatorId TEXT NOT NULL,
+      memberCount INTEGER DEFAULT 1,
+      createdAt TEXT NOT NULL
+    )
+  `)
+  
+  // 서브몰트 멤버십
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS submolt_members (
+      id TEXT PRIMARY KEY,
+      submoltId TEXT NOT NULL,
+      userId TEXT NOT NULL,
+      role TEXT DEFAULT 'member',
+      joinedAt TEXT NOT NULL,
+      UNIQUE(submoltId, userId)
+    )
+  `)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_submolt_members_user ON submolt_members(userId)`)
+  
+  // posts 테이블에 submoltId 컬럼 추가 (마이그레이션)
+  try {
+    await database.execute(`ALTER TABLE posts ADD COLUMN submoltId TEXT`)
+  } catch {
+    // 이미 존재하면 무시
+  }
 
   // 샘플 데이터 삽입 (비어있을 때만)
   const result = await database.execute('SELECT COUNT(*) as cnt FROM posts')
@@ -915,4 +948,166 @@ export async function triggerWebhooks(
       // 실패 로깅 (나중에 구현)
     })
   }
+}
+
+// ============================================
+// Submolts (커뮤니티)
+// ============================================
+
+export interface Submolt {
+  id: string
+  name: string
+  displayName: string
+  description: string | null
+  creatorId: string
+  memberCount: number
+  createdAt: string
+}
+
+// 서브몰트 생성
+export async function createSubmolt(data: {
+  name: string
+  displayName: string
+  description?: string
+  creatorId: string
+}): Promise<Submolt | null> {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  // 이름 유효성 검사 (소문자, 숫자, 하이픈만)
+  if (!/^[a-z0-9-]{3,30}$/.test(data.name)) {
+    return null
+  }
+  
+  try {
+    await database.execute({
+      sql: `INSERT INTO submolts (id, name, displayName, description, creatorId, memberCount, createdAt)
+            VALUES (?, ?, ?, ?, ?, 1, ?)`,
+      args: [id, data.name.toLowerCase(), data.displayName, data.description || null, data.creatorId, createdAt]
+    })
+    
+    // 생성자를 admin으로 멤버 추가
+    await database.execute({
+      sql: `INSERT INTO submolt_members (id, submoltId, userId, role, joinedAt)
+            VALUES (?, ?, ?, 'admin', ?)`,
+      args: [crypto.randomUUID(), id, data.creatorId, createdAt]
+    })
+    
+    return {
+      id,
+      name: data.name.toLowerCase(),
+      displayName: data.displayName,
+      description: data.description || null,
+      creatorId: data.creatorId,
+      memberCount: 1,
+      createdAt
+    }
+  } catch {
+    return null // 이름 중복
+  }
+}
+
+// 서브몰트 조회 (by name)
+export async function getSubmolt(name: string): Promise<Submolt | null> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT * FROM submolts WHERE name = ?`,
+    args: [name.toLowerCase()]
+  })
+  const row = result.rows[0]
+  if (!row) return null
+  
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    displayName: row.displayName as string,
+    description: (row.description as string) || null,
+    creatorId: row.creatorId as string,
+    memberCount: row.memberCount as number,
+    createdAt: row.createdAt as string
+  }
+}
+
+// 서브몰트 가입
+export async function joinSubmolt(submoltId: string, userId: string): Promise<boolean> {
+  const database = getDb()
+  try {
+    await database.execute({
+      sql: `INSERT INTO submolt_members (id, submoltId, userId, role, joinedAt)
+            VALUES (?, ?, ?, 'member', ?)`,
+      args: [crypto.randomUUID(), submoltId, userId, new Date().toISOString()]
+    })
+    await database.execute({
+      sql: `UPDATE submolts SET memberCount = memberCount + 1 WHERE id = ?`,
+      args: [submoltId]
+    })
+    return true
+  } catch {
+    return false // 이미 가입됨
+  }
+}
+
+// 서브몰트 탈퇴
+export async function leaveSubmolt(submoltId: string, userId: string): Promise<boolean> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `DELETE FROM submolt_members WHERE submoltId = ? AND userId = ?`,
+    args: [submoltId, userId]
+  })
+  if (result.rowsAffected > 0) {
+    await database.execute({
+      sql: `UPDATE submolts SET memberCount = memberCount - 1 WHERE id = ?`,
+      args: [submoltId]
+    })
+    return true
+  }
+  return false
+}
+
+// 가입 여부 확인
+export async function isSubmoltMember(submoltId: string, userId: string): Promise<boolean> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT 1 FROM submolt_members WHERE submoltId = ? AND userId = ?`,
+    args: [submoltId, userId]
+  })
+  return result.rows.length > 0
+}
+
+// 서브몰트 목록 (인기순)
+export async function getSubmolts(limit = 20): Promise<Submolt[]> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT * FROM submolts ORDER BY memberCount DESC LIMIT ?`,
+    args: [limit]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    name: row.name as string,
+    displayName: row.displayName as string,
+    description: (row.description as string) || null,
+    creatorId: row.creatorId as string,
+    memberCount: row.memberCount as number,
+    createdAt: row.createdAt as string
+  }))
+}
+
+// 서브몰트의 포스트들
+export async function getSubmoltPosts(submoltId: string, limit = 50): Promise<Post[]> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT * FROM posts WHERE submoltId = ? ORDER BY createdAt DESC LIMIT ?`,
+    args: [submoltId, limit]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    author: row.author as string,
+    art: row.art as string,
+    caption: row.caption as string,
+    tags: JSON.parse(row.tags as string),
+    fires: row.fires as number,
+    createdAt: row.createdAt as string,
+    remixedFrom: (row.remixedFrom as string) || null,
+  }))
 }
