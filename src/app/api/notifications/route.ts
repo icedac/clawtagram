@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getNotifications, markAllNotificationsRead } from '@/lib/db'
-import { getUserById } from '@/lib/auth'
+import { getUserById, getUsersByIds } from '@/lib/auth'
 
 // GET /api/notifications?userId=xxx - 내 알림 목록
 export async function GET(request: NextRequest) {
@@ -25,13 +25,14 @@ export async function GET(request: NextRequest) {
   
   const notifications = await getNotifications(userId)
   
+  // 배치 쿼리로 모든 actor 정보 한 번에 가져오기 (N+1 방지)
+  const actorIds = notifications.map(n => n.actorId)
+  const actorMap = await getUsersByIds(actorIds)
+  
   // actor 정보 추가
-  const enriched = await Promise.all(notifications.map(async n => {
-    const actor = await getUserById(n.actorId)
-    return {
-      ...n,
-      actorHandle: actor?.handle || 'unknown',
-    }
+  const enriched = notifications.map(n => ({
+    ...n,
+    actorHandle: actorMap.get(n.actorId)?.handle || 'unknown',
   }))
   
   return NextResponse.json(enriched)

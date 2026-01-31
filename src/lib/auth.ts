@@ -294,6 +294,37 @@ export async function getUserById(id: string): Promise<User | null> {
   }
 }
 
+// 유저 ID 배치 조회 (N+1 방지)
+export async function getUsersByIds(ids: string[]): Promise<Map<string, User>> {
+  const db = getDb()
+  await initAuthSchema()
+  
+  if (ids.length === 0) return new Map()
+  
+  // 중복 제거
+  const uniqueIds = [...new Set(ids)]
+  
+  // IN 절로 배치 쿼리
+  const placeholders = uniqueIds.map(() => '?').join(', ')
+  const result = await db.execute({
+    sql: `SELECT * FROM users WHERE id IN (${placeholders})`,
+    args: uniqueIds
+  })
+  
+  const userMap = new Map<string, User>()
+  for (const row of result.rows) {
+    userMap.set(row.id as string, {
+      id: row.id as string,
+      handle: row.handle as string,
+      twitterHandle: row.twitterHandle as string,
+      verified: row.verified === 1,
+      createdAt: row.createdAt as string
+    })
+  }
+  
+  return userMap
+}
+
 // Types
 export interface User {
   id: string

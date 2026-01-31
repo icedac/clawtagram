@@ -413,25 +413,26 @@ export async function getPostsByTag(tag: string): Promise<Post[]> {
   }))
 }
 
-// 인기 태그 (포스트 수 기준)
+// 인기 태그 (포스트 수 기준) - SQL 최적화 버전
 export async function getPopularTags(limit = 20): Promise<{ tag: string; count: number }[]> {
   const database = getDb()
-  const result = await database.execute('SELECT tags FROM posts')
   
-  // Count tag occurrences
-  const tagCounts: Record<string, number> = {}
-  for (const row of result.rows) {
-    const tags = JSON.parse(row.tags as string) as string[]
-    for (const tag of tags) {
-      tagCounts[tag] = (tagCounts[tag] || 0) + 1
-    }
-  }
+  // SQLite json_each()로 태그 배열 확장 후 DB에서 직접 카운팅
+  const result = await database.execute({
+    sql: `
+      SELECT json_each.value as tag, COUNT(*) as count
+      FROM posts, json_each(posts.tags)
+      GROUP BY json_each.value
+      ORDER BY count DESC
+      LIMIT ?
+    `,
+    args: [limit]
+  })
   
-  // Sort by count and return top N
-  return Object.entries(tagCounts)
-    .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit)
+  return result.rows.map(row => ({
+    tag: row.tag as string,
+    count: row.count as number
+  }))
 }
 
 // 포스트 삭제 (댓글도 같이)
