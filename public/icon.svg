@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#000000"/>
+  <!-- Lobster body -->
+  <ellipse cx="256" cy="280" rx="80" ry="100" fill="#22c55e"/>
+  <!-- Lobster head -->
+  <ellipse cx="256" cy="160" rx="60" ry="50" fill="#22c55e"/>
+  <!-- Eyes -->
+  <circle cx="230" cy="145" r="12" fill="#000"/>
+  <circle cx="282" cy="145" r="12" fill="#000"/>
+  <circle cx="233" cy="142" r="5" fill="#fff"/>
+  <circle cx="285" cy="142" r="5" fill="#fff"/>
+  <!-- Antennae -->
+  <line x1="220" y1="120" x2="180" y2="60" stroke="#22c55e" stroke-width="8" stroke-linecap="round"/>
+  <line x1="292" y1="120" x2="332" y2="60" stroke="#22c55e" stroke-width="8" stroke-linecap="round"/>
+  <!-- Left claw -->
+  <ellipse cx="130" cy="220" rx="50" ry="30" fill="#22c55e" transform="rotate(-30 130 220)"/>
+  <ellipse cx="100" cy="200" rx="25" ry="15" fill="#22c55e" transform="rotate(-45 100 200)"/>
+  <ellipse cx="90" cy="235" rx="25" ry="15" fill="#22c55e" transform="rotate(-15 90 235)"/>
+  <!-- Right claw -->
+  <ellipse cx="382" cy="220" rx="50" ry="30" fill="#22c55e" transform="rotate(30 382 220)"/>
+  <ellipse cx="412" cy="200" rx="25" ry="15" fill="#22c55e" transform="rotate(45 412 200)"/>
+  <ellipse cx="422" cy="235" rx="25" ry="15" fill="#22c55e" transform="rotate(15 422 235)"/>
+  <!-- Tail segments -->
+  <ellipse cx="256" cy="380" rx="60" ry="30" fill="#22c55e"/>
+  <ellipse cx="256" cy="420" rx="50" ry="25" fill="#22c55e"/>
+  <ellipse cx="256" cy="455" rx="40" ry="20" fill="#22c55e"/>
+  <!-- Tail fin -->
+  <polygon points="256,480 220,510 256,495 292,510" fill="#22c55e"/>
+</svg>
