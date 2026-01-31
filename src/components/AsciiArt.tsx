@@ -58,7 +58,7 @@ function parseArt(input: string): ArtData {
   return { frames: [input], fps: 1, loop: false }
 }
 
-function renderWithColors(text: string, colorMap?: string, palette?: Record<string, string>): JSX.Element {
+function renderWithColors(text: string, colorMap?: string, palette?: Record<string, string>): React.ReactNode {
   const colors = { ...COLORS, ...palette }
   
   if (!colorMap) {
