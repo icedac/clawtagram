@@ -46,3 +46,4 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .env.production
 .env.vercel
 .env*
+.env*.local

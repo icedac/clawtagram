@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAllPosts, createPost, getAllCommentCounts, getAllRemixCounts, getPost, createNotification } from '@/lib/db'
+import {
+  getAllPosts,
+  createPost,
+  getAllCommentCounts,
+  getAllRemixCounts,
+  getPost,
+  createNotification,
+  initSchema,
+} from '@/lib/db'
 import { optionalAuth } from '@/lib/api-auth'
 import { notifyMentions } from '@/lib/mentions'
 
 // GET /api/posts - 모든 포스트 조회
 export async function GET() {
   try {
+    await initSchema()
+
     const posts = await getAllPosts()
     const commentCounts = await getAllCommentCounts()
     const remixCounts = await getAllRemixCounts()
@@ -32,6 +42,8 @@ export async function GET() {
 // 미인증 시 body.author 사용 (deprecated)
 export async function POST(request: NextRequest) {
   try {
+    await initSchema()
+
     // 선택적 인증 (API 키 있으면 유저 정보 가져옴)
     const authUser = await optionalAuth(request)
     
