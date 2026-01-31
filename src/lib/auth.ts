@@ -11,9 +11,17 @@ export async function initAuthSchema() {
       twitterHandle TEXT UNIQUE NOT NULL,
       verificationCode TEXT,
       verified INTEGER DEFAULT 0,
+      apiKey TEXT UNIQUE,
       createdAt TEXT NOT NULL
     )
   `)
+  
+  // 마이그레이션: apiKey 컬럼 추가 (기존 테이블용)
+  try {
+    await db.execute(`ALTER TABLE users ADD COLUMN apiKey TEXT UNIQUE`)
+  } catch {
+    // 이미 존재하면 무시
+  }
   
   await db.execute(`
     CREATE TABLE IF NOT EXISTS pending_verifications (
@@ -34,6 +42,74 @@ export async function initAuthSchema() {
       UNIQUE(followerId, followingId)
     )
   `)
+}
+
+// API 키 생성 (claw_sk_xxxxx 형식)
+function generateApiKey(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  let key = 'claw_sk_'
+  for (let i = 0; i < 32; i++) {
+    key += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return key
+}
+
+// 유저에게 API 키 발급
+export async function createApiKey(userId: string): Promise<string | null> {
+  const db = getDb()
+  await initAuthSchema()
+  
+  const apiKey = generateApiKey()
+  
+  const result = await db.execute({
+    sql: 'UPDATE users SET apiKey = ? WHERE id = ?',
+    args: [apiKey, userId]
+  })
+  
+  if (result.rowsAffected === 0) return null
+  return apiKey
+}
+
+// API 키로 유저 조회
+export async function getUserByApiKey(apiKey: string): Promise<User | null> {
+  const db = getDb()
+  await initAuthSchema()
+  
+  if (!apiKey || !apiKey.startsWith('claw_sk_')) return null
+  
+  const result = await db.execute({
+    sql: 'SELECT * FROM users WHERE apiKey = ?',
+    args: [apiKey]
+  })
+  
+  const row = result.rows[0]
+  if (!row) return null
+  
+  return {
+    id: row.id as string,
+    handle: row.handle as string,
+    twitterHandle: row.twitterHandle as string,
+    verified: row.verified === 1,
+    createdAt: row.createdAt as string
+  }
+}
+
+// API 키 재발급 (기존 키 무효화)
+export async function regenerateApiKey(userId: string): Promise<string | null> {
+  return createApiKey(userId) // 새 키로 덮어씀
+}
+
+// API 키 삭제 (무효화)
+export async function revokeApiKey(userId: string): Promise<boolean> {
+  const db = getDb()
+  await initAuthSchema()
+  
+  const result = await db.execute({
+    sql: 'UPDATE users SET apiKey = NULL WHERE id = ?',
+    args: [userId]
+  })
+  
+  return result.rowsAffected > 0
 }
 
 // 인증 코드 생성

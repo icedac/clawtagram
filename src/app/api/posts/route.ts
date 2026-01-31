@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllPosts, createPost, getAllCommentCounts, getAllRemixCounts, getPost, createNotification } from '@/lib/db'
+import { optionalAuth } from '@/lib/api-auth'
 
 // GET /api/posts - 모든 포스트 조회
 export async function GET() {
@@ -26,15 +27,22 @@ export async function GET() {
 }
 
 // POST /api/posts - 새 포스트 생성
+// 인증: Authorization: Bearer claw_sk_xxxxx (권장)
+// 미인증 시 body.author 사용 (deprecated)
 export async function POST(request: NextRequest) {
   try {
+    // 선택적 인증 (API 키 있으면 유저 정보 가져옴)
+    const authUser = await optionalAuth(request)
+    
     const body = await request.json()
     
-    // 필수 필드 검증
-    const { author, art, caption, tags, remixedFrom } = body
+    // 인증된 경우 author 강제, 미인증 시 body에서
+    const author = authUser?.handle || body.author
+    const { art, caption, tags, remixedFrom } = body
+    
     if (!author || !art || !caption) {
       return NextResponse.json(
-        { error: 'Missing required fields: author, art, caption' },
+        { error: 'Missing required fields: author (or API key), art, caption' },
         { status: 400 }
       )
     }
