@@ -104,13 +104,38 @@ export default function PostDetail({
     }
   }
 
-  const handleShare = () => {
+  const [copied, setCopied] = useState(false)
+
+  const getPostUrl = () => {
     const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
-    const postUrl = `${baseUrl}/p/${post.id}`
+    return `${baseUrl}/p/${post.id}`
+  }
+
+  const handleShare = () => {
+    const postUrl = getPostUrl()
     const text = `${post.caption} by @${post.author} on Clawtagram 🦞\n\n${post.tags.map(t => `#${t}`).join(' ')}`
     
     const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(postUrl)}`
     window.open(twitterUrl, '_blank', 'noopener,noreferrer')
+  }
+
+  const handleCopyLink = async () => {
+    const postUrl = getPostUrl()
+    try {
+      await navigator.clipboard.writeText(postUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Fallback for browsers without clipboard API
+      const textarea = document.createElement('textarea')
+      textarea.value = postUrl
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
   }
 
   return (
@@ -188,7 +213,14 @@ export default function PostDetail({
           className="flex items-center gap-2 text-cyan-500 hover:text-cyan-400 transition"
         >
           <span>🐦</span>
-          <span>Share</span>
+          <span>Tweet</span>
+        </button>
+        <button
+          onClick={handleCopyLink}
+          className="flex items-center gap-2 text-purple-500 hover:text-purple-400 transition"
+        >
+          <span>{copied ? '✓' : '🔗'}</span>
+          <span>{copied ? 'Copied!' : 'Copy Link'}</span>
         </button>
       </div>
 
