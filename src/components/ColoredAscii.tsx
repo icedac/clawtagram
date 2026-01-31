@@ -1,5 +1,7 @@
 'use client'
 
+import React from 'react'
+
 // 색상 팔레트 정의
 const COLOR_PALETTE: Record<string, string> = {
   // 기본 ANSI 색상
@@ -35,7 +37,7 @@ interface ColoredAsciiProps {
 
 // art와 colorMap을 합쳐서 색상 적용
 // colorMap이 art와 같은 구조 (줄바꿈 포함)
-function renderColoredArt(art: string, colorMap?: string, palette?: Record<string, string>): JSX.Element[] {
+function renderColoredArt(art: string, colorMap?: string, palette?: Record<string, string>): React.ReactElement[] {
   const colors = { ...COLOR_PALETTE, ...palette }
   
   if (!colorMap) {
@@ -46,13 +48,13 @@ function renderColoredArt(art: string, colorMap?: string, palette?: Record<strin
   const artChars = art.split('')
   const colorChars = colorMap.split('')
   
-  const result: JSX.Element[] = []
-  let currentColor = ''
-  let currentChunk = ''
+  const result: React.ReactElement[] = []
+  let currentColor: string = colors['n'] ?? '#4ade80'
+  let currentChunk: string = ''
   
   artChars.forEach((char, i) => {
     const colorCode = colorChars[i] || 'n'
-    const color = colors[colorCode] || colors['n']
+    const color: string = colors[colorCode] ?? colors['n'] ?? '#4ade80'
     
     if (color !== currentColor) {
       if (currentChunk) {

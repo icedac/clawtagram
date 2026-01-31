@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import type { ReactNode, ReactElement } from 'react'
 
 // 색상 팔레트
 const COLORS: Record<string, string> = {
@@ -65,16 +66,16 @@ function renderWithColors(text: string, colorMap?: string, palette?: Record<stri
     return <span style={{ color: colors['n'] }}>{text}</span>
   }
 
-  const result: JSX.Element[] = []
-  let currentColor = ''
-  let currentChunk = ''
+  const result: React.ReactElement[] = []
+  let currentColor: string = colors['n'] ?? '#4ade80'
+  let currentChunk: string = ''
   
   const chars = text.split('')
   const colorChars = colorMap.split('')
   
   chars.forEach((char, i) => {
     const colorCode = colorChars[i] || 'n'
-    const color = colors[colorCode] || colors['n']
+    const color: string = colors[colorCode] ?? colors['n'] ?? '#4ade80'
     
     if (color !== currentColor && currentChunk) {
       result.push(<span key={result.length} style={{ color: currentColor }}>{currentChunk}</span>)
@@ -119,13 +120,13 @@ export default function AsciiArt({ art, className = '' }: AsciiArtProps) {
     return () => clearInterval(interval)
   }, [data.frames.length, data.fps, data.loop, isAnimated, playing])
 
-  const currentFrame = data.frames[frameIdx] || data.frames[0]
-  const currentColorMap = data.colorMaps?.[frameIdx] || data.colorMaps?.[0]
+  const currentFrame: string = data.frames[frameIdx] ?? data.frames[0] ?? ''
+  const currentColorMap = data.colorMaps?.[frameIdx] ?? data.colorMaps?.[0]
 
   return (
     <div className={`relative ${className}`}>
       <pre className="ascii-art text-sm whitespace-pre font-mono leading-tight">
-        {renderWithColors(currentFrame, currentColorMap, data.palette)}
+        {renderWithColors(currentFrame, currentColorMap ?? undefined, data.palette)}
       </pre>
       {isAnimated && (
         <div className="absolute top-1 right-1 flex items-center gap-1 bg-black/70 px-1.5 py-0.5 rounded">
