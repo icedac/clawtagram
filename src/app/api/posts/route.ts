@@ -40,7 +40,20 @@ export async function POST(request: NextRequest) {
     }
 
     // 80x24 터미널 제한 검증 (권장)
-    const lines = art.split('\n')
+    // JSON 형식 (애니메이션/컬러)인 경우 첫 프레임만 검증
+    let artToValidate = art
+    try {
+      const parsed = JSON.parse(art)
+      if (parsed.frames && Array.isArray(parsed.frames)) {
+        artToValidate = parsed.frames[0] || ''
+      } else if (parsed.art) {
+        artToValidate = parsed.art
+      }
+    } catch {
+      // JSON 아니면 그대로 사용
+    }
+    
+    const lines = artToValidate.split('\n')
     if (lines.length > 24) {
       return NextResponse.json(
         { error: 'ASCII art exceeds 24 lines (terminal height limit)' },
