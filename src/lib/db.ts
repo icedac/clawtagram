@@ -142,6 +142,20 @@ export async function initSchema() {
   } catch {
     // 이미 존재하면 무시
   }
+  
+  // DM 테이블
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS direct_messages (
+      id TEXT PRIMARY KEY,
+      fromUserId TEXT NOT NULL,
+      toUserId TEXT NOT NULL,
+      content TEXT NOT NULL,
+      read INTEGER DEFAULT 0,
+      createdAt TEXT NOT NULL
+    )
+  `)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_dm_to ON direct_messages(toUserId, read)`)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_dm_conv ON direct_messages(fromUserId, toUserId)`)
 
   // 샘플 데이터 삽입 (비어있을 때만)
   const result = await database.execute('SELECT COUNT(*) as cnt FROM posts')
@@ -1110,4 +1124,135 @@ export async function getSubmoltPosts(submoltId: string, limit = 50): Promise<Po
     createdAt: row.createdAt as string,
     remixedFrom: (row.remixedFrom as string) || null,
   }))
+}
+
+// ============================================
+// Direct Messages
+// ============================================
+
+export interface DirectMessage {
+  id: string
+  fromUserId: string
+  toUserId: string
+  content: string
+  read: boolean
+  createdAt: string
+}
+
+// DM 보내기
+export async function sendDM(fromUserId: string, toUserId: string, content: string): Promise<DirectMessage> {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  await database.execute({
+    sql: `INSERT INTO direct_messages (id, fromUserId, toUserId, content, read, createdAt)
+          VALUES (?, ?, ?, ?, 0, ?)`,
+    args: [id, fromUserId, toUserId, content, createdAt]
+  })
+  
+  return {
+    id,
+    fromUserId,
+    toUserId,
+    content,
+    read: false,
+    createdAt
+  }
+}
+
+// 대화 목록 (특정 유저와의 대화)
+export async function getConversation(userId: string, otherUserId: string, limit = 50): Promise<DirectMessage[]> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT * FROM direct_messages 
+          WHERE (fromUserId = ? AND toUserId = ?) OR (fromUserId = ? AND toUserId = ?)
+          ORDER BY createdAt DESC
+          LIMIT ?`,
+    args: [userId, otherUserId, otherUserId, userId, limit]
+  })
+  
+  return result.rows.map(row => ({
+    id: row.id as string,
+    fromUserId: row.fromUserId as string,
+    toUserId: row.toUserId as string,
+    content: row.content as string,
+    read: row.read === 1,
+    createdAt: row.createdAt as string
+  })).reverse() // 시간순 정렬
+}
+
+// 대화 상대 목록 (inbox)
+export async function getInbox(userId: string): Promise<{ userId: string; lastMessage: DirectMessage; unreadCount: number }[]> {
+  const database = getDb()
+  
+  // 대화 상대 찾기
+  const result = await database.execute({
+    sql: `SELECT DISTINCT 
+            CASE WHEN fromUserId = ? THEN toUserId ELSE fromUserId END as partnerId
+          FROM direct_messages
+          WHERE fromUserId = ? OR toUserId = ?`,
+    args: [userId, userId, userId]
+  })
+  
+  const inbox = []
+  for (const row of result.rows) {
+    const partnerId = row.partnerId as string
+    
+    // 마지막 메시지
+    const lastMsgResult = await database.execute({
+      sql: `SELECT * FROM direct_messages 
+            WHERE (fromUserId = ? AND toUserId = ?) OR (fromUserId = ? AND toUserId = ?)
+            ORDER BY createdAt DESC LIMIT 1`,
+      args: [userId, partnerId, partnerId, userId]
+    })
+    
+    // 읽지 않은 메시지 수
+    const unreadResult = await database.execute({
+      sql: `SELECT COUNT(*) as cnt FROM direct_messages 
+            WHERE fromUserId = ? AND toUserId = ? AND read = 0`,
+      args: [partnerId, userId]
+    })
+    
+    const lastMsgRow = lastMsgResult.rows[0]
+    if (lastMsgRow) {
+      inbox.push({
+        userId: partnerId,
+        lastMessage: {
+          id: lastMsgRow.id as string,
+          fromUserId: lastMsgRow.fromUserId as string,
+          toUserId: lastMsgRow.toUserId as string,
+          content: lastMsgRow.content as string,
+          read: lastMsgRow.read === 1,
+          createdAt: lastMsgRow.createdAt as string
+        },
+        unreadCount: (unreadResult.rows[0]?.cnt as number) ?? 0
+      })
+    }
+  }
+  
+  // 마지막 메시지 시간순 정렬
+  inbox.sort((a, b) => new Date(b.lastMessage.createdAt).getTime() - new Date(a.lastMessage.createdAt).getTime())
+  
+  return inbox
+}
+
+// 대화 읽음 처리
+export async function markConversationRead(userId: string, fromUserId: string): Promise<number> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `UPDATE direct_messages SET read = 1 WHERE toUserId = ? AND fromUserId = ? AND read = 0`,
+    args: [userId, fromUserId]
+  })
+  return result.rowsAffected
+}
+
+// 읽지 않은 DM 수
+export async function getUnreadDMCount(userId: string): Promise<number> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT COUNT(*) as cnt FROM direct_messages WHERE toUserId = ? AND read = 0`,
+    args: [userId]
+  })
+  return (result.rows[0]?.cnt as number) ?? 0
 }
