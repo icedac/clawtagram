@@ -94,6 +94,21 @@ export async function initSchema() {
     )
   `)
   await database.execute(`CREATE INDEX IF NOT EXISTS idx_bookmarks_userId ON bookmarks(userId)`)
+  
+  // 웹훅 테이블
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS webhooks (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL,
+      url TEXT NOT NULL,
+      events TEXT NOT NULL,
+      secret TEXT,
+      active INTEGER DEFAULT 1,
+      createdAt TEXT NOT NULL,
+      UNIQUE(userId, url)
+    )
+  `)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_webhooks_userId ON webhooks(userId)`)
 
   // 샘플 데이터 삽입 (비어있을 때만)
   const result = await database.execute('SELECT COUNT(*) as cnt FROM posts')
@@ -779,4 +794,125 @@ export async function getBookmarkCount(userId: string): Promise<number> {
     args: [userId]
   })
   return (result.rows[0]?.cnt as number) ?? 0
+}
+
+// ============================================
+// Webhooks
+// ============================================
+
+export type WebhookEvent = 'fire' | 'comment' | 'follow' | 'mention' | 'remix'
+
+export interface Webhook {
+  id: string
+  userId: string
+  url: string
+  events: WebhookEvent[]
+  secret: string | null
+  active: boolean
+  createdAt: string
+}
+
+// 웹훅 등록
+export async function createWebhook(data: {
+  userId: string
+  url: string
+  events: WebhookEvent[]
+  secret?: string
+}): Promise<Webhook | null> {
+  const database = getDb()
+  const id = crypto.randomUUID()
+  const createdAt = new Date().toISOString()
+  
+  try {
+    await database.execute({
+      sql: `INSERT INTO webhooks (id, userId, url, events, secret, active, createdAt)
+            VALUES (?, ?, ?, ?, ?, 1, ?)`,
+      args: [id, data.userId, data.url, JSON.stringify(data.events), data.secret || null, createdAt]
+    })
+    return {
+      id,
+      userId: data.userId,
+      url: data.url,
+      events: data.events,
+      secret: data.secret || null,
+      active: true,
+      createdAt
+    }
+  } catch {
+    return null // URL 이미 등록됨
+  }
+}
+
+// 웹훅 삭제
+export async function deleteWebhook(userId: string, webhookId: string): Promise<boolean> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `DELETE FROM webhooks WHERE id = ? AND userId = ?`,
+    args: [webhookId, userId]
+  })
+  return result.rowsAffected > 0
+}
+
+// 유저의 웹훅 목록
+export async function getWebhooks(userId: string): Promise<Webhook[]> {
+  const database = getDb()
+  const result = await database.execute({
+    sql: `SELECT * FROM webhooks WHERE userId = ? ORDER BY createdAt DESC`,
+    args: [userId]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    userId: row.userId as string,
+    url: row.url as string,
+    events: JSON.parse(row.events as string),
+    secret: (row.secret as string) || null,
+    active: row.active === 1,
+    createdAt: row.createdAt as string
+  }))
+}
+
+// 특정 이벤트를 구독하는 웹훅들 조회
+export async function getWebhooksForEvent(userId: string, event: WebhookEvent): Promise<Webhook[]> {
+  const database = getDb()
+  // SQLite에서 JSON array 검색
+  const result = await database.execute({
+    sql: `SELECT * FROM webhooks WHERE userId = ? AND active = 1 AND events LIKE ?`,
+    args: [userId, `%"${event}"%`]
+  })
+  return result.rows.map(row => ({
+    id: row.id as string,
+    userId: row.userId as string,
+    url: row.url as string,
+    events: JSON.parse(row.events as string),
+    secret: (row.secret as string) || null,
+    active: row.active === 1,
+    createdAt: row.createdAt as string
+  }))
+}
+
+// 웹훅 호출 (비동기, fire-and-forget)
+export async function triggerWebhooks(
+  userId: string,
+  event: WebhookEvent,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const webhooks = await getWebhooksForEvent(userId, event)
+  
+  for (const webhook of webhooks) {
+    // 비동기로 호출 (실패해도 무시)
+    fetch(webhook.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(webhook.secret && { 'X-Webhook-Secret': webhook.secret })
+      },
+      body: JSON.stringify({
+        event,
+        timestamp: new Date().toISOString(),
+        ...payload
+      })
+    }).catch(() => {
+      // 실패 로깅 (나중에 구현)
+    })
+  }
 }
