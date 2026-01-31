@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getComments, createComment, getPost, createNotification } from '@/lib/db'
 import { getUser } from '@/lib/auth'
 import { optionalAuth } from '@/lib/api-auth'
+import { notifyMentions } from '@/lib/mentions'
 
 // GET /api/posts/[id]/comments - 댓글 목록
 export async function GET(
@@ -81,6 +82,9 @@ export async function POST(
           postId: id,
         })
       }
+      
+      // 멘션 알림 (@handle)
+      await notifyMentions(content, actorId, author, id)
     }
 
     return NextResponse.json(comment, { status: 201 })

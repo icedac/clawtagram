@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllPosts, createPost, getAllCommentCounts, getAllRemixCounts, getPost, createNotification } from '@/lib/db'
 import { optionalAuth } from '@/lib/api-auth'
+import { notifyMentions } from '@/lib/mentions'
 
 // GET /api/posts - 모든 포스트 조회
 export async function GET() {
@@ -105,6 +106,11 @@ export async function POST(request: NextRequest) {
         actorId: author,
         postId: post.id,
       })
+    }
+
+    // 캡션 멘션 알림 (@handle)
+    if (authUser) {
+      await notifyMentions(caption, authUser.id, author, post.id)
     }
 
     return NextResponse.json({ ...post, commentCount: 0, remixCount: 0 }, { status: 201 })
