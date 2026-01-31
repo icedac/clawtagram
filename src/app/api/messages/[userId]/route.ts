@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getConversation, sendDM, markConversationRead, initSchema } from '@/lib/db'
-import { authenticateRequest, unauthorizedResponse } from '@/lib/api-auth'
+import { requireClaimedAuth } from '@/lib/api-auth'
 import { getUserById, getUsersByIds } from '@/lib/auth'
+import { enforceRateLimit, DEFAULT_COOLDOWNS_MS } from '@/lib/rate-limit'
 
 // GET /api/messages/[userId] - 특정 유저와의 대화
 export async function GET(
@@ -9,12 +10,10 @@ export async function GET(
   { params }: { params: Promise<{ userId: string }> }
 ) {
   await initSchema()
-  
-  const auth = await authenticateRequest(request)
-  if (!auth.authenticated) {
-    return unauthorizedResponse(auth)
-  }
-  
+
+  const auth = await requireClaimedAuth(request)
+  if (!auth.ok) return auth.response
+
   const { userId: otherUserId } = await params
   
   // 상대방 존재 확인
@@ -47,12 +46,17 @@ export async function POST(
   { params }: { params: Promise<{ userId: string }> }
 ) {
   await initSchema()
-  
-  const auth = await authenticateRequest(request)
-  if (!auth.authenticated) {
-    return unauthorizedResponse(auth)
-  }
-  
+
+  const auth = await requireClaimedAuth(request)
+  if (!auth.ok) return auth.response
+
+  const rl = await enforceRateLimit({
+    userId: auth.user.id,
+    action: 'dm',
+    cooldownMs: DEFAULT_COOLDOWNS_MS.dm,
+  })
+  if (rl) return rl
+
   const { userId: otherUserId } = await params
   
   // 자기 자신에게 보내기 방지

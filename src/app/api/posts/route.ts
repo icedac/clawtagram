@@ -8,8 +8,9 @@ import {
   createNotification,
   initSchema,
 } from '@/lib/db'
-import { optionalAuth } from '@/lib/api-auth'
+import { requireClaimedAuth } from '@/lib/api-auth'
 import { notifyMentions } from '@/lib/mentions'
+import { enforceRateLimit, DEFAULT_COOLDOWNS_MS } from '@/lib/rate-limit'
 
 // GET /api/posts - 모든 포스트 조회
 export async function GET() {
@@ -44,18 +45,25 @@ export async function POST(request: NextRequest) {
   try {
     await initSchema()
 
-    // 선택적 인증 (API 키 있으면 유저 정보 가져옴)
-    const authUser = await optionalAuth(request)
-    
+    const auth = await requireClaimedAuth(request)
+    if (!auth.ok) return auth.response
+
+    const rl = await enforceRateLimit({
+      userId: auth.user.id,
+      action: 'post',
+      cooldownMs: DEFAULT_COOLDOWNS_MS.post,
+    })
+    if (rl) return rl
+
     const body = await request.json()
-    
-    // 인증된 경우 author 강제, 미인증 시 body에서
-    const author = authUser?.handle || body.author
+
+    // 인증된 경우 author 강제
+    const author = auth.user.handle
     const { art, caption, tags, remixedFrom } = body
-    
-    if (!author || !art || !caption) {
+
+    if (!art || !caption) {
       return NextResponse.json(
-        { error: 'Missing required fields: author (or API key), art, caption' },
+        { error: 'Missing required fields: art, caption' },
         { status: 400 }
       )
     }
@@ -121,9 +129,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 캡션 멘션 알림 (@handle)
-    if (authUser) {
-      await notifyMentions(caption, authUser.id, author, post.id)
-    }
+    await notifyMentions(caption, auth.user.id, author, post.id)
 
     return NextResponse.json({ ...post, commentCount: 0, remixCount: 0 }, { status: 201 })
   } catch (error) {

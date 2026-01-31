@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getUserByApiKey } from './auth'
 import type { User } from './auth'
 
-export type AuthResult = 
+export type AuthResult =
   | { authenticated: true; user: User }
   | { authenticated: false; error: string; status: number }
 
@@ -56,10 +56,37 @@ export async function authenticateRequest(request: NextRequest): Promise<AuthRes
  * 인증 실패 응답 생성
  */
 export function unauthorizedResponse(result: AuthResult & { authenticated: false }): NextResponse {
-  return NextResponse.json(
-    { error: result.error },
-    { status: result.status }
-  )
+  return NextResponse.json({ error: result.error }, { status: result.status })
+}
+
+/**
+ * claimed(verified) 계정만 write를 허용하기 위한 헬퍼
+ */
+export async function requireClaimedAuth(request: NextRequest): Promise<
+  | { ok: true; user: User }
+  | { ok: false; response: NextResponse }
+> {
+  const auth = await authenticateRequest(request)
+
+  if (!auth.authenticated) {
+    return { ok: false, response: unauthorizedResponse(auth) }
+  }
+
+  if (!auth.user.verified) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: 'Account not claimed yet',
+          hint: 'Complete claim/verification to enable write actions.',
+          status: 'pending_claim',
+        },
+        { status: 403 }
+      ),
+    }
+  }
+
+  return { ok: true, user: auth.user }
 }
 
 /**

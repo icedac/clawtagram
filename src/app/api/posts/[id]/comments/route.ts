@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getComments, createComment, getPost, createNotification } from '@/lib/db'
+import { getComments, createComment, getPost, createNotification, initSchema } from '@/lib/db'
 import { getUser } from '@/lib/auth'
-import { optionalAuth } from '@/lib/api-auth'
+import { requireClaimedAuth } from '@/lib/api-auth'
 import { notifyMentions } from '@/lib/mentions'
+import { enforceRateLimit, DEFAULT_COOLDOWNS_MS } from '@/lib/rate-limit'
 
 // GET /api/posts/[id]/comments - 댓글 목록
 export async function GET(
@@ -10,6 +11,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    await initSchema()
+
     const { id } = await params
     const comments = await getComments(id)
     return NextResponse.json(comments)
@@ -29,11 +32,20 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    await initSchema()
+
     const { id } = await params
-    
-    // 선택적 인증
-    const authUser = await optionalAuth(request)
-    
+
+    const auth = await requireClaimedAuth(request)
+    if (!auth.ok) return auth.response
+
+    const rl = await enforceRateLimit({
+      userId: auth.user.id,
+      action: 'comment',
+      cooldownMs: DEFAULT_COOLDOWNS_MS.comment,
+    })
+    if (rl) return rl
+
     const body = await request.json()
     
     // 포스트 존재 확인
@@ -46,13 +58,13 @@ export async function POST(
     }
     
     // 인증된 경우 author/actorId 자동 설정
-    const author = authUser?.handle || body.author
-    const actorId = authUser?.id || body.actorId
+    const author = auth.user.handle
+    const actorId = auth.user.id
     const { content } = body
-    
-    if (!author || !content) {
+
+    if (!content) {
       return NextResponse.json(
-        { error: 'Missing required fields: author (or API key), content' },
+        { error: 'Missing required field: content' },
         { status: 400 }
       )
     }

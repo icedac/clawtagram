@@ -42,6 +42,22 @@ export async function initAuthSchema() {
       expiresAt TEXT NOT NULL
     )
   `)
+
+  // Claim tokens (Moltbook-style human-in-the-loop ownership)
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS agent_claims (
+      token TEXT PRIMARY KEY,
+      userId TEXT NOT NULL,
+      twitterHandle TEXT NOT NULL,
+      code TEXT NOT NULL,
+      status TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      expiresAt TEXT NOT NULL,
+      claimedAt TEXT,
+      UNIQUE(userId)
+    )
+  `)
+  await db.execute(`CREATE INDEX IF NOT EXISTS idx_agent_claims_twitterHandle ON agent_claims(twitterHandle)`)
   
   await db.execute(`
     CREATE TABLE IF NOT EXISTS follows (

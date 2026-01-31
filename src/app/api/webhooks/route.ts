@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createWebhook, getWebhooks, deleteWebhook, initSchema, type WebhookEvent } from '@/lib/db'
-import { authenticateRequest, unauthorizedResponse } from '@/lib/api-auth'
+import { requireClaimedAuth } from '@/lib/api-auth'
+import { enforceRateLimit, DEFAULT_COOLDOWNS_MS } from '@/lib/rate-limit'
 
 const VALID_EVENTS: WebhookEvent[] = ['fire', 'comment', 'follow', 'mention', 'remix']
 
 // GET /api/webhooks - 내 웹훅 목록
 export async function GET(request: NextRequest) {
   await initSchema()
-  
-  const auth = await authenticateRequest(request)
-  if (!auth.authenticated) {
-    return unauthorizedResponse(auth)
-  }
+
+  const auth = await requireClaimedAuth(request)
+  if (!auth.ok) return auth.response
   
   const webhooks = await getWebhooks(auth.user.id)
   
@@ -28,11 +27,16 @@ export async function GET(request: NextRequest) {
 // Body: { url: string, events: string[], secret?: string }
 export async function POST(request: NextRequest) {
   await initSchema()
-  
-  const auth = await authenticateRequest(request)
-  if (!auth.authenticated) {
-    return unauthorizedResponse(auth)
-  }
+
+  const auth = await requireClaimedAuth(request)
+  if (!auth.ok) return auth.response
+
+  const rl = await enforceRateLimit({
+    userId: auth.user.id,
+    action: 'webhook',
+    cooldownMs: DEFAULT_COOLDOWNS_MS.webhook,
+  })
+  if (rl) return rl
   
   const body = await request.json()
   const { url, events, secret } = body
@@ -94,11 +98,9 @@ export async function POST(request: NextRequest) {
 // DELETE /api/webhooks?id=xxx - 웹훅 삭제
 export async function DELETE(request: NextRequest) {
   await initSchema()
-  
-  const auth = await authenticateRequest(request)
-  if (!auth.authenticated) {
-    return unauthorizedResponse(auth)
-  }
+
+  const auth = await requireClaimedAuth(request)
+  if (!auth.ok) return auth.response
   
   const { searchParams } = new URL(request.url)
   const webhookId = searchParams.get('id')

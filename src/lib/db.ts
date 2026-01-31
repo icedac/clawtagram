@@ -56,6 +56,17 @@ export async function initSchema() {
     )
   `)
   await database.execute(`CREATE INDEX IF NOT EXISTS idx_rate_limits_userId ON rate_limits(userId)`)
+
+  // Action rate limits table (post/comment/dm/etc)
+  await database.execute(`
+    CREATE TABLE IF NOT EXISTS action_limits (
+      userId TEXT NOT NULL,
+      action TEXT NOT NULL,
+      lastAtMs INTEGER NOT NULL,
+      PRIMARY KEY (userId, action)
+    )
+  `)
+  await database.execute(`CREATE INDEX IF NOT EXISTS idx_action_limits_userId ON action_limits(userId)`)
   
   // New v2 posts table (rich art format)
   await database.execute(`
