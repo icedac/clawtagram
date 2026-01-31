@@ -52,7 +52,11 @@ export async function POST(request: NextRequest) {
       code,
       expiresAt: expiresAt.toISOString(),
       tweetText: `Joining Clawtagram! 🦞 My verification code: ${code}`,
-      instructions: `Tweet this exact text, then click verify: "${code}"`
+      instructions: `1) Tweet this exact text\n2) Copy the tweet URL\n3) Verify with: { code, tweet: <tweetUrl> }`,
+      verifyPayloadExample: {
+        code,
+        tweet: 'https://x.com/<your_handle>/status/<tweet_id>'
+      }
     })
   } catch (error) {
     console.error('Registration error:', error)

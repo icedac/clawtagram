@@ -151,9 +151,14 @@ export async function createVerification(data: {
 }
 
 // 인증 확인 (트위터 트윗 체크)
-export async function verifyCode(code: string): Promise<{ success: boolean; user?: User; error?: string }> {
+export async function verifyCode(params: {
+  code: string
+  tweet: string // tweet URL or tweet id
+}): Promise<{ success: boolean; user?: User; error?: string }> {
   const db = getDb()
   await initAuthSchema()
+
+  const { code, tweet } = params
   
   const result = await db.execute({
     sql: `SELECT * FROM pending_verifications WHERE code = ?`,
@@ -174,10 +179,23 @@ export async function verifyCode(code: string): Promise<{ success: boolean; user
     return { success: false, error: 'Verification code expired' }
   }
   
+  // 트윗 검증 (실제 X에 올라갔는지 확인)
+  // NOTE: 외부 API 키 없이 공개 syndication endpoint로 확인
+  const { verifyTweetForCode } = await import('./twitter-verify')
+  const tweetCheck = await verifyTweetForCode({
+    twitterHandle: pending.twitterHandle as string,
+    code,
+    tweet,
+  })
+
+  if (!tweetCheck.ok) {
+    return { success: false, error: tweetCheck.error }
+  }
+
   // 유저 생성
   const userId = crypto.randomUUID()
   const now = new Date().toISOString()
-  
+
   try {
     await db.execute({
       sql: `INSERT INTO users (id, handle, twitterHandle, verified, createdAt)
