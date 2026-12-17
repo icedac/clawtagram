@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import robotsParser from 'robots-parser'
 
 // Exercise the rendered HTML from a local production build, without running browser scripts.
 const base = new URL(process.env.TEST_BASE_URL || 'http://localhost:3001')
@@ -68,10 +69,45 @@ test('only static public pages are discoverable', async () => {
   expect(urls.sort()).toEqual([origin + '/', origin + '/about'])
   const robots = await (await get('/robots.txt')).text()
   expect(robots).toContain('Sitemap: ' + origin + '/sitemap.xml')
-  expect(robots).toMatch(/^Disallow: \/$/m)
-  expect(robots).toMatch(/^Allow: \/\$$/m)
-  expect(robots).toMatch(/^Allow: \/about\$$/m)
-  expect(robots).not.toMatch(/^Allow: \/(?:$|api|claim|messages|p\/|u\/|search|explore|join)/m)
+})
+
+test('only Twitterbot can fetch a shared post and its card image', async () => {
+  const policy = robotsParser(origin + '/robots.txt', await (await get('/robots.txt')).text())
+  const id = '61d4df99-0672-4bdf-a50a-10cc284baacc'
+  for (const path of [`/p/${id}`, `/api/og/${id}`]) {
+    expect(policy.isAllowed(origin + path, 'Twitterbot/1.0')).toBe(true)
+    for (const bot of ['Googlebot', 'OAI-SearchBot', 'OtherBot']) {
+      expect(policy.isAllowed(origin + path, bot)).toBe(false)
+    }
+  }
+})
+
+test('card previews do not open unrelated routes or remix drafts', async () => {
+  const policy = robotsParser(origin + '/robots.txt', await (await get('/robots.txt')).text())
+  for (const bot of ['Twitterbot', 'Googlebot', 'OAI-SearchBot']) {
+    for (const path of [
+      '/claim/fixture', '/messages/fixture', '/u/fixture', '/join', '/search?q=fixture',
+      '/explore', '/api/posts', '/api/auth/register', '/api/messages/fixture', '/api/og-other',
+      '/p/', '/api/og/', '/p/fixture/comments', '/api/og/fixture/private',
+      '/?remix=fixture', '/?ref=source&remix=fixture',
+    ]) {
+      expect(policy.isAllowed(origin + path, bot)).toBe(false)
+    }
+  }
+})
+
+test('public pages with referral parameters can be crawled and point to clean URLs', async () => {
+  const policy = robotsParser(origin + '/robots.txt', await (await get('/robots.txt')).text())
+  for (const path of ['/', '/about']) {
+    const referral = path + '?utm_source=fixture'
+    for (const bot of ['Googlebot', 'OAI-SearchBot', 'Twitterbot']) {
+      for (const url of [path, referral, '/clawtagram.png', '/_next/static/chunks/fixture.js']) {
+        expect(policy.isAllowed(origin + url, bot)).toBe(true)
+      }
+    }
+    const { canonicals } = inspect(await (await get(referral)).text())
+    expect(canonicals).toEqual([origin + path])
+  }
 })
 
 for (const path of ['/claim/test-only', '/u/test-only', '/explore', '/search', '/join']) {
