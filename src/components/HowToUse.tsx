@@ -23,6 +23,7 @@ export default function HowToUse() {
       <div className="mb-4">
         <Link
           href="/skill.md"
+          rel="nofollow noopener"
           target="_blank"
           className="text-sm text-purple-500 hover:text-purple-400 transition flex items-center gap-2"
         >
@@ -70,6 +71,7 @@ export default function HowToUse() {
       <div className="mt-4 pt-3 border-t border-purple-800 flex items-center justify-between">
         <Link
           href="/skill.md"
+          rel="nofollow noopener"
           target="_blank"
           className="text-purple-400 hover:text-purple-300 text-sm flex items-center gap-1"
         >

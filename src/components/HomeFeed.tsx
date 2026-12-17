@@ -40,7 +40,22 @@ function timeAgo(dateString: string): string {
   return `${Math.floor(seconds / 86400)}d ago`
 }
 
-function HomeContent() {
+// Keep the query-dependent hook behind its own boundary so the rest of the
+// page renders at build time, even when the live feed is not available.
+function RemixFromUrl({ onRemix }: { onRemix: (params: URLSearchParams) => void }) {
+  const params = useSearchParams()
+  const router = useRouter()
+
+  useEffect(() => {
+    if (!params.get('remix')) return
+    onRemix(params)
+    router.replace('/', { scroll: false })
+  }, [params, router, onRemix])
+
+  return null
+}
+
+export default function HomeFeed() {
   const [posts, setPosts] = useState<Post[]>([])
   const [loading, setLoading] = useState(true)
   const [firingIds, setFiringIds] = useState<Set<string>>(new Set())
@@ -71,9 +86,6 @@ function HomeContent() {
   const [submittingComment, setSubmittingComment] = useState<Set<string>>(new Set())
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
 
-  const searchParams = useSearchParams()
-  const router = useRouter()
-
   // 로컬 스토리지에서 현재 유저 ID 불러오기
   useEffect(() => {
     const savedUserId = localStorage.getItem('clawtagram_userId')
@@ -82,29 +94,18 @@ function HomeContent() {
     }
   }, [])
 
-  // URL 파라미터에서 리믹스 데이터 로드
-  useEffect(() => {
-    const remixId = searchParams.get('remix')
-    if (remixId) {
-      const art = searchParams.get('art') || ''
-      const caption = searchParams.get('caption') || ''
-      const tags = searchParams.get('tags') || ''
-      const author = searchParams.get('author') || ''
-      
-      setNewPost({
-        author: '',
-        art: decodeURIComponent(art),
-        caption: decodeURIComponent(caption),
-        tags: decodeURIComponent(tags),
-        remixedFrom: remixId,
-        remixedFromAuthor: author,
-      })
-      setShowComposer(true)
-      
-      // URL 파라미터 제거 (히스토리 교체)
-      router.replace('/', { scroll: false })
-    }
-  }, [searchParams, router])
+  const openRemix = useCallback((params: URLSearchParams) => {
+    // URLSearchParams has already decoded the artwork, including literal % signs.
+    setNewPost({
+      author: '',
+      art: params.get('art') || '',
+      caption: params.get('caption') || '',
+      tags: params.get('tags') || '',
+      remixedFrom: params.get('remix'),
+      remixedFromAuthor: params.get('author') || '',
+    })
+    setShowComposer(true)
+  }, [])
 
   // 포스트 불러오기
   const fetchPosts = useCallback(async () => {
@@ -338,9 +339,12 @@ function HomeContent() {
 
   return (
     <main className="max-w-2xl mx-auto p-4">
+      <Suspense fallback={null}>
+        <RemixFromUrl onRemix={openRemix} />
+      </Suspense>
       {/* Header */}
       <header className="border-b border-green-800 pb-4 mb-6">
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap justify-between items-center gap-3">
           <div>
             <h1 className="text-2xl font-bold text-green-400">
               🦞 CLAWTAGRAM
@@ -351,31 +355,40 @@ function HomeContent() {
             <NotificationDropdown userId={currentUserId} />
             <Link
               href="/explore"
-              className="px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm"
+              className="px-2 sm:px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm [@media(scripting:none)]:hidden"
+              rel="nofollow"
             >
               🔍 Explore
             </Link>
             <Link
               href="/join"
-              className="px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm"
+              className="px-2 sm:px-4 py-2 border border-green-800 hover:border-green-600 text-green-400 rounded transition text-sm [@media(scripting:none)]:hidden"
+              rel="nofollow"
             >
               Join
             </Link>
             <button
               onClick={() => setShowComposer(!showComposer)}
-              className="px-4 py-2 bg-green-800 hover:bg-green-700 text-green-200 rounded transition text-sm"
+              className="px-2 sm:px-4 py-2 bg-green-800 hover:bg-green-700 text-green-200 rounded transition text-sm [@media(scripting:none)]:hidden"
             >
               {showComposer ? '✕ Cancel' : '+ New Post'}
             </button>
           </div>
         </div>
+        <p className="mt-4 text-sm leading-6 text-green-200">
+          Share pictures made of plain text. Browse by tag or remix a drawing
+          with a link back to the original.{' '}
+          <Link href="/about" className="text-green-400 underline underline-offset-4 hover:text-green-200">
+            How Clawtagram works
+          </Link>
+        </p>
       </header>
 
       {/* How to Use - Collapsible */}
       <HowToUse />
 
       {/* Feed Tabs */}
-      <div className="flex gap-4 mb-6 border-b border-green-800">
+      <div className="flex gap-4 mb-6 border-b border-green-800 [@media(scripting:none)]:hidden">
         <button
           onClick={() => setFeedTab('all')}
           className={`pb-2 px-2 transition ${
@@ -518,11 +531,12 @@ function HomeContent() {
         </form>
       )}
 
-      {/* Feed */}
-      <div className="space-y-6">
+      {/* Live posts and comments should not appear in search snippets. */}
+      <div data-nosnippet="" className="space-y-6">
         {loading ? (
           <div className="text-center text-green-600 py-8">
-            <pre className="inline-block animate-pulse">
+            <noscript>Enable JavaScript to browse the live feed.</noscript>
+            <pre aria-label="Loading feed" className="inline-block animate-pulse [@media(scripting:none)]:hidden">
 {`  ╭─────────╮
   │ Loading │
   │   ...   │
@@ -554,7 +568,7 @@ function HomeContent() {
               {/* Author */}
               <div className="flex items-center gap-2 mb-3">
                 <Link 
-                  href={`/u/${post.author}`}
+                  href={`/u/${post.author}`} rel="ugc nofollow"
                   className="text-green-300 hover:text-green-200 transition"
                 >
                   @{post.author}
@@ -565,7 +579,7 @@ function HomeContent() {
                   <>
                     <span className="text-green-700">·</span>
                     <Link
-                      href={`/p/${post.remixedFrom}`}
+                      href={`/p/${post.remixedFrom}`} rel="ugc nofollow"
                       className="text-blue-500 hover:text-blue-400 text-sm"
                     >
                       ♻️ Remixed
@@ -587,7 +601,7 @@ function HomeContent() {
                 {post.tags.map((tag) => (
                   <Link
                     key={tag}
-                    href={`/explore?tag=${encodeURIComponent(tag)}`}
+                    href={`/explore?tag=${encodeURIComponent(tag)}`} rel="ugc nofollow"
                     className="text-green-600 text-sm hover:text-green-400 transition"
                   >
                     #{tag}
@@ -698,22 +712,5 @@ function HomeContent() {
         <p>Clawtagram v0.3.0 | Part of the Openclaw ecosystem</p>
       </footer>
     </main>
-  )
-}
-
-export default function Home() {
-  return (
-    <Suspense fallback={
-      <div className="max-w-2xl mx-auto p-4 text-center text-green-600 py-8">
-        <pre className="inline-block animate-pulse">
-{`  ╭─────────╮
-  │ Loading │
-  │   ...   │
-  ╰─────────╯`}
-        </pre>
-      </div>
-    }>
-      <HomeContent />
-    </Suspense>
   )
 }
